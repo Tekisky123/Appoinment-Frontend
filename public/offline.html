@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Offline | Zilla Parishad CEO Queue System</title>
+  <link rel="icon" type="image/svg+xml" href="/zp-logo.svg">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+      background-color: #f8fafc;
+      color: #0f294a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 1.5rem;
+      text-align: center;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1.25rem;
+      padding: 2rem 1.5rem;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 10px 25px -5px rgba(15, 41, 74, 0.1);
+    }
+    .logo {
+      width: 80px;
+      height: 80px;
+      margin-bottom: 1.25rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #fee2e2;
+      color: #b91c1c;
+      margin-bottom: 1rem;
+    }
+    h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #0f294a;
+      margin-bottom: 0.5rem;
+    }
+    h2 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 1rem;
+    }
+    p {
+      font-size: 0.9rem;
+      color: #64748b;
+      line-height: 1.5;
+      margin-bottom: 1.5rem;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      background: #0f294a;
+      color: #ffffff;
+      border: none;
+      padding: 0.85rem 1rem;
+      border-radius: 0.75rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.2s;
+    }
+    .btn:active {
+      background: #1b456b;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/zp-logo.svg" alt="Zilla Parishad Nanded" class="logo" />
+    <div class="badge">OFFLINE / ऑफलाइन</div>
+    <h1>इंटरनेट कनेक्शन उपलब्ध नाही</h1>
+    <h2>No Internet Connection</h2>
+    <p>कृपया आपले इंटरनेट किंवा वाय-फाय कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.<br/>Please check your internet connection and try again.</p>
+    <button class="btn" onclick="window.location.reload()">पुन्हा प्रयत्न करा (Retry)</button>
+  </div>
+</body>
+</html>
