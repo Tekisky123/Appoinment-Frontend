@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { User, Phone, MapPin, FileQuestion, AlertCircle, ArrowRight, RotateCcw, Building2, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { User, Phone, MapPin, FileText, AlertCircle, ArrowRight, RotateCcw, Building2, CheckCircle2, ShieldCheck, Clock } from 'lucide-react';
 import { PublicGovHeader } from '../../components/common/GovHeader';
 import { NetworkBanner } from '../../components/common/NetworkBanner';
 import { ToastNotification } from '../../components/common/ToastNotification';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { NANDED_TALUKAS, APPOINTMENT_REASONS } from '../../data/mockAppointments';
+import { NANDED_TALUKAS } from '../../data/mockAppointments';
+import { unlockAudioContext } from '../../utils/alertSound';
 
 export const AppointmentForm = () => {
   const { officeCode } = useParams();
@@ -20,13 +21,21 @@ export const AppointmentForm = () => {
     }
   }, [isOnline, officeCode, navigate]);
 
+  const savedToken = React.useMemo(() => {
+    try {
+      const raw = localStorage.getItem('zp_active_appointment');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const initialForm = {
     applicantName: '',
     mobileNumber: '',
     schoolName: '',
     designation: '',
     reason: '',
-    customReason: '',
     details: '',
     location: '',
     taluka: 'Nanded',
@@ -47,7 +56,7 @@ export const AppointmentForm = () => {
       errs.mobileNumber = t('errMobileInvalid');
     }
 
-    if (!formData.reason) {
+    if (!formData.reason.trim()) {
       errs.reason = t('errReasonRequired');
     }
 
@@ -65,6 +74,8 @@ export const AppointmentForm = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    unlockAudioContext();
+
     if (!isOnline) {
       navigate(`/appointment/${officeCode || 'zp-ceo-nanded'}/unavailable`, { replace: true });
       return;
@@ -77,10 +88,7 @@ export const AppointmentForm = () => {
     setIsSubmitting(true);
 
     try {
-      const finalReason = formData.reason === 'other' && formData.customReason.trim()
-        ? `इतर: ${formData.customReason.trim()}`
-        : APPOINTMENT_REASONS.find(r => r.value === formData.reason)?.[language] || formData.reason;
-
+      const finalReason = formData.reason.trim();
       const combinedLocation = `${formData.location.trim()} (ता. ${formData.taluka})`;
 
       const newAppointment = await submitAppointment({
@@ -89,15 +97,30 @@ export const AppointmentForm = () => {
         schoolName: formData.schoolName,
         designation: formData.designation,
         reason: finalReason,
-        category: formData.reason,
+        category: 'general',
         details: formData.details,
         location: combinedLocation,
         taluka: formData.taluka,
       });
 
+      const appId = newAppointment.id || newAppointment.appointmentId;
+      try {
+        localStorage.setItem(
+          'zp_active_appointment',
+          JSON.stringify({
+            appointmentId: appId,
+            trackingToken: newAppointment.trackingToken || '',
+            officeCode: officeCode || 'zp-ceo-nanded',
+            savedAt: Date.now()
+          })
+        );
+      } catch {
+        // Ignore storage restrictions
+      }
+
       setIsSubmitting(false);
 
-      navigate(`/appointment/${officeCode || 'zp-ceo-nanded'}/success?id=${newAppointment.id || newAppointment.appointmentId}`, {
+      navigate(`/appointment/${officeCode || 'zp-ceo-nanded'}/success?id=${appId}`, {
         state: { appointment: newAppointment },
         replace: true,
       });
@@ -117,7 +140,7 @@ export const AppointmentForm = () => {
   };
 
   const inputBaseClass =
-    'w-full min-h-[44px] text-sm sm:text-base bg-white border rounded outline-none text-slate-900 placeholder:text-slate-500 font-devanagari transition-colors';
+    'w-full min-h-[46px] text-base bg-white border rounded outline-none text-slate-900 placeholder:text-slate-500 font-devanagari transition-colors leading-normal';
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col justify-between pb-safe">
@@ -139,7 +162,29 @@ export const AppointmentForm = () => {
       </div>
 
       {/* Main Responsive Content Area */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 py-4 sm:p-6">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 py-4 sm:p-6 space-y-4">
+        {savedToken && savedToken.appointmentId && (
+          <div className="bg-amber-50 border border-amber-400 rounded-md p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <Clock className="w-5 h-5 text-amber-800 flex-shrink-0" aria-hidden="true" />
+              <div className="text-xs sm:text-sm text-slate-900">
+                <span className="font-bold">आपले सक्रिय टोकन: </span>
+                <span className="font-mono font-bold">{savedToken.appointmentId}</span>
+                <span className="text-slate-700 block sm:inline sm:ml-2">
+                  (थेट टायमर आणि रांग स्थिती पाहण्यासाठी येथे क्लिक करा)
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/appointment/${savedToken.officeCode || officeCode || 'zp-ceo-nanded'}/success?id=${savedToken.appointmentId}`)}
+              className="min-h-[40px] px-3.5 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap"
+            >
+              माझे टोकन पहा (View Token) →
+            </button>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Guidelines Sidebar (Bottom on mobile for fast registration, Left column on desktop) */}
           <aside className="order-2 lg:order-1 lg:col-span-5 space-y-4">
@@ -335,50 +380,34 @@ export const AppointmentForm = () => {
                   </div>
                 </div>
 
-                {/* Row 3: Reason / Purpose */}
+                {/* Row 3: Reason / Purpose (Simple Text Input) */}
                 <div>
-                  <label htmlFor="field-reason" className="block text-xs sm:text-sm font-bold text-slate-900 mb-1.5">
+                  <label htmlFor="field-reason" className="block text-sm font-bold text-slate-900 mb-1.5">
                     {t('reasonLabel')}
                   </label>
                   <div className="relative">
-                    <FileQuestion className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                    <select
+                    <FileText className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <input
                       id="field-reason"
+                      type="text"
                       value={formData.reason}
                       onChange={(e) => {
                         setFormData({ ...formData, reason: e.target.value });
                         if (errors.reason) setErrors({ ...errors, reason: null });
                       }}
-                      className={`${inputBaseClass} pl-9 pr-4 py-2.5 cursor-pointer ${
+                      placeholder={t('reasonPlaceholder')}
+                      className={`${inputBaseClass} pl-9 pr-3 py-2.5 ${
                         errors.reason
                           ? 'border-red-600 ring-1 ring-red-600'
                           : 'border-slate-400 focus:ring-2 focus:ring-slate-900 focus:border-slate-900'
                       }`}
-                    >
-                      <option value="">{t('reasonPlaceholder')}</option>
-                      {APPOINTMENT_REASONS.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          {r[language] || r.mr}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   {errors.reason && (
                     <p role="alert" className="text-xs text-red-700 font-medium mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
                       <span>{errors.reason}</span>
                     </p>
-                  )}
-
-                  {formData.reason === 'other' && (
-                    <input
-                      type="text"
-                      aria-label="Custom visit reason"
-                      value={formData.customReason}
-                      onChange={(e) => setFormData({ ...formData, customReason: e.target.value })}
-                      placeholder="कृपया विषयाचा थोडक्यात उल्लेख करा"
-                      className={`${inputBaseClass} mt-2.5 px-3 py-2.5 border-slate-400 focus:ring-2 focus:ring-slate-900 focus:border-slate-900`}
-                    />
                   )}
                 </div>
 

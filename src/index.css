@@ -12,6 +12,8 @@
 
   html, body {
     @apply bg-slate-100 text-slate-900 antialiased font-sans;
+    font-size: 16px;
+    line-height: 1.5;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
     min-height: 100%;

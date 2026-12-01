@@ -408,7 +408,7 @@ export const QueueProvider = ({ children }) => {
     try {
       const res = await appointmentService.submitPublicAppointment(formData, OFFICE_CODE);
       if (res && res.success && res.appointment) {
-        const app = res.appointment;
+        const app = { ...res.appointment, trackingToken: res.trackingToken };
         setActiveQueue((prev) => {
           if (prev.some((item) => item.id === app.id)) return prev;
           return [...prev, app];

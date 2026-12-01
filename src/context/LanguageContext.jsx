@@ -74,7 +74,7 @@ export const translations = {
     mobileLabel: 'मोबाईल नंबर (10 अंकी) *',
     mobilePlaceholder: 'उदा. 98XXXXXXXX',
     reasonLabel: 'भेटीचा उद्देश / विषय *',
-    reasonPlaceholder: '-- विषय निवडा --',
+    reasonPlaceholder: 'उदा. रस्ता दुरुस्ती / पाणी पुरवठा / शाळा हस्तांतरण / प्रशासकीय काम',
     detailsLabel: 'तक्रार / विषयाचे सविस्तर वर्णन *',
     detailsPlaceholder: 'आपल्या समस्येचा थोडक्यात तपशील येथे लिहा...',
     locationLabel: 'आपण कुठून येत आहात? (गाव / शहर) *',
@@ -87,7 +87,7 @@ export const translations = {
     // Validation
     errNameRequired: 'कृपया आपले पूर्ण नाव प्रविष्ट करा.',
     errMobileInvalid: 'कृपया वैध 10 अंकी मोबाईल क्रमांक प्रविष्ट करा.',
-    errReasonRequired: 'कृपया भेटीचा उद्देश निवडा.',
+    errReasonRequired: 'कृपया भेटीचा उद्देश / कारण लिहा.',
     errDetailsRequired: 'कृपया समस्येचे थोडक्यात वर्णन प्रविष्ट करा.',
     errLocationRequired: 'कृपया आपले गाव किंवा ठिकाण नमूद करा.',
     
@@ -204,7 +204,7 @@ export const translations = {
     mobileLabel: 'Mobile Number (10 digits) *',
     mobilePlaceholder: 'e.g. 98XXXXXXXX',
     reasonLabel: 'Reason / Purpose of Visit *',
-    reasonPlaceholder: '-- Select Reason --',
+    reasonPlaceholder: 'e.g. Road Repair / Water Supply / School Transfer / Official Work',
     detailsLabel: 'Detailed Issue / Problem *',
     detailsPlaceholder: 'Briefly describe your complaint or request...',
     locationLabel: 'Where are you coming from? (Village / City) *',
@@ -217,7 +217,7 @@ export const translations = {
     // Validation
     errNameRequired: 'Please enter your full name.',
     errMobileInvalid: 'Please enter a valid 10-digit mobile number.',
-    errReasonRequired: 'Please select purpose of visit.',
+    errReasonRequired: 'Please enter your reason for visit.',
     errDetailsRequired: 'Please describe your issue.',
     errLocationRequired: 'Please enter where you are coming from.',
     
