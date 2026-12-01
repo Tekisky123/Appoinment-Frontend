@@ -76,6 +76,30 @@ export const appointmentService = {
   },
 
   /**
+   * Reschedule appointment / Come Tomorrow (advances FIFO queue)
+   * @param {string} id
+   * @param {string} rescheduledToDate
+   * @param {string} rescheduleMessage
+   * @param {string} [remarks]
+   */
+  async rescheduleAppointment(id, rescheduledToDate = '', rescheduleMessage = '', remarks = '') {
+    return axiosInstance.patch(`/admin/appointments/${id}/reschedule`, {
+      rescheduledToDate,
+      rescheduleMessage,
+      remarks
+    });
+  },
+
+  /**
+   * Extend/Increase appointment time by specified minutes (default +5 minutes)
+   * @param {string} id
+   * @param {number} [minutes]
+   */
+  async extendAppointmentTime(id, minutes = 5) {
+    return axiosInstance.patch(`/admin/appointments/${id}/extend-time`, { minutes });
+  },
+
+  /**
    * Add internal CEO Office remarks to an appointment
    * @param {string} id
    * @param {string} text

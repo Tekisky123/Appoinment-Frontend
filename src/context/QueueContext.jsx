@@ -8,8 +8,6 @@ import {
   settingsService,
   socket
 } from '../api';
-import { INITIAL_ACTIVE_APPOINTMENTS, INITIAL_HISTORY_APPOINTMENTS } from '../data/mockAppointments';
-import { recalculateQueue } from '../utils/queueUtils';
 
 const QueueContext = createContext();
 
@@ -22,10 +20,10 @@ export const QueueProvider = ({ children }) => {
   // Slot duration in minutes
   const [slotDuration, setSlotDuration] = useState(20);
 
-  // Active FIFO Queue
+  // Active FIFO Queue (100% real MongoDB data only)
   const [activeQueue, setActiveQueue] = useState([]);
 
-  // History (Completed & Rejected)
+  // History (Completed & Rejected - 100% real MongoDB data only)
   const [history, setHistory] = useState([]);
 
   // Dashboard Summary Statistics from Backend
@@ -35,6 +33,27 @@ export const QueueProvider = ({ children }) => {
     completed: 0,
     rejected: 0,
     nextPosition: 1
+  });
+
+  // Real-time Notifications List with historical deduplication
+  const [notifications, setNotifications] = useState(() => {
+    try {
+      const saved = localStorage.getItem('zp_notifications');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed)) return [];
+      // Clean up any existing duplicate entries
+      const seen = new Set();
+      return parsed.filter((n) => {
+        const timeKey = n.timestamp ? Math.floor(new Date(n.timestamp).getTime() / 5000) : 0;
+        const key = `${n.title}_${n.message}_${timeKey}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    } catch {
+      return [];
+    }
   });
 
   // Loading States
@@ -63,6 +82,58 @@ export const QueueProvider = ({ children }) => {
   }, []);
 
   const closeToast = () => setToast(null);
+
+  // Add a notification with deduplication (ignores identical notifications arriving within 3 seconds)
+  const addNotification = useCallback(({ type = 'system', title, message, link = '/admin/appointments' }) => {
+    setNotifications((prev) => {
+      const now = Date.now();
+      const isDuplicate = prev.some((n) => {
+        const timeDiff = now - (n.timestamp ? new Date(n.timestamp).getTime() : 0);
+        return n.title === title && n.message === message && timeDiff < 3000;
+      });
+
+      if (isDuplicate) {
+        return prev;
+      }
+
+      const newNotif = {
+        id: 'notif_' + now + '_' + Math.random().toString(36).substring(2, 6),
+        type,
+        title,
+        message,
+        timestamp: new Date().toISOString(),
+        read: false,
+        link
+      };
+      return [newNotif, ...prev.slice(0, 49)];
+    });
+  }, []);
+
+  // Mark single notification as read
+  const markNotificationAsRead = useCallback((id) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+  }, []);
+
+  // Mark all notifications as read
+  const markAllNotificationsAsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }, []);
+
+  // Clear all notifications
+  const clearNotifications = useCallback(() => {
+    setNotifications([]);
+    localStorage.removeItem('zp_notifications');
+  }, []);
+
+  // Unread notifications count
+  const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
+
+  // Persist notifications to storage
+  useEffect(() => {
+    localStorage.setItem('zp_notifications', JSON.stringify(notifications));
+  }, [notifications]);
 
   // Sync network status
   useEffect(() => {
@@ -109,7 +180,7 @@ export const QueueProvider = ({ children }) => {
     }
   }, [adminToken]);
 
-  // Load initial office status, active queue, and history from backend
+  // Load initial office status, active queue, and history from real backend MongoDB
   const loadInitialData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -122,7 +193,7 @@ export const QueueProvider = ({ children }) => {
         }
       }
 
-      // 2. If authenticated, fetch active queue, history & dashboard stats via Axios
+      // 2. If authenticated, fetch real active queue, history & dashboard stats via Axios
       if (adminToken) {
         const [queueRes, historyRes, dashRes] = await Promise.allSettled([
           appointmentService.getActiveAppointments(OFFICE_CODE),
@@ -136,29 +207,26 @@ export const QueueProvider = ({ children }) => {
             setDashboardStats(queueRes.value.stats);
           }
         } else {
-          setActiveQueue(recalculateQueue(INITIAL_ACTIVE_APPOINTMENTS, slotDuration));
+          setActiveQueue([]);
         }
 
         if (historyRes.status === 'fulfilled' && historyRes.value?.success) {
           setHistory(historyRes.value.history || []);
         } else {
-          setHistory(INITIAL_HISTORY_APPOINTMENTS);
+          setHistory([]);
         }
 
         if (dashRes.status === 'fulfilled' && dashRes.value?.success && dashRes.value?.stats) {
           setDashboardStats(dashRes.value.stats);
         }
       } else {
-        // Not authenticated: provide safe local fallback
-        setActiveQueue(recalculateQueue(INITIAL_ACTIVE_APPOINTMENTS, slotDuration));
-        setHistory(INITIAL_HISTORY_APPOINTMENTS);
+        setActiveQueue([]);
+        setHistory([]);
       }
     } catch (err) {
       console.warn('[QueueContext] Backend fetch notice:', err.message);
-      const savedQueue = localStorage.getItem('zp_active_queue');
-      setActiveQueue(savedQueue ? JSON.parse(savedQueue) : recalculateQueue(INITIAL_ACTIVE_APPOINTMENTS, slotDuration));
-      const savedHistory = localStorage.getItem('zp_history');
-      setHistory(savedHistory ? JSON.parse(savedHistory) : INITIAL_HISTORY_APPOINTMENTS);
+      setActiveQueue([]);
+      setHistory([]);
     } finally {
       setIsLoading(false);
     }
@@ -168,7 +236,7 @@ export const QueueProvider = ({ children }) => {
     loadInitialData();
   }, [loadInitialData]);
 
-  // Real-Time Socket.IO event listeners
+  // Real-Time Socket.IO event listeners & automatic live notification triggers
   useEffect(() => {
     if (adminToken) {
       socket.emit('join:admin');
@@ -177,12 +245,17 @@ export const QueueProvider = ({ children }) => {
     const handleStatusUpdated = (data) => {
       if (data && typeof data.isOnline === 'boolean') {
         setIsOnline(data.isOnline);
-        showToast(
-          data.isOnline
-            ? 'Office is now ONLINE. Accepting appointments.'
-            : 'Office is now OFFLINE. Submissions disabled.',
-          data.isOnline ? 'success' : 'warning'
-        );
+        const statusMsg = data.isOnline
+          ? 'कार्यालय सुरू झाले आहे (Accepting Appointments).'
+          : 'कार्यालय बंद करण्यात आले आहे (Submissions Disabled).';
+
+        showToast(statusMsg, data.isOnline ? 'success' : 'warning');
+        addNotification({
+          type: 'office_status',
+          title: 'कार्यालय स्थिती (Office Status)',
+          message: statusMsg,
+          link: '/admin/settings'
+        });
       }
     };
 
@@ -205,10 +278,16 @@ export const QueueProvider = ({ children }) => {
         if (data.stats) {
           setDashboardStats(data.stats);
         }
-        showToast(
-          `New appointment: ${data.appointment.applicantName} (Token #${data.appointment.currentQueuePosition || data.appointment.queuePosition})`,
-          'info'
-        );
+
+        const notifMsg = `${data.appointment.applicantName} (टोकन #${data.appointment.currentQueuePosition || data.appointment.queuePosition || 1}) - ${data.appointment.reason || 'भेट नोंदणी'}`;
+
+        showToast(`New appointment: ${data.appointment.applicantName}`, 'info');
+        addNotification({
+          type: 'appointment_new',
+          title: 'नवीन भेट अर्ज (New Appointment)',
+          message: notifMsg,
+          link: '/admin/appointments'
+        });
       }
     };
 
@@ -222,6 +301,13 @@ export const QueueProvider = ({ children }) => {
             data.appointment,
             ...prev.filter((h) => h.id !== data.appointment.id && h.id !== data.appointment.appointmentId)
           ]);
+
+          addNotification({
+            type: 'appointment_completed',
+            title: 'भेट पूर्ण (Appointment Completed)',
+            message: `${data.appointment.applicantName} यांची भेट यशस्वीरित्या पूर्ण झाली.`,
+            link: '/admin/history'
+          });
         }
         if (data.stats) {
           setDashboardStats(data.stats);
@@ -239,6 +325,37 @@ export const QueueProvider = ({ children }) => {
             data.appointment,
             ...prev.filter((h) => h.id !== data.appointment.id && h.id !== data.appointment.appointmentId)
           ]);
+
+          addNotification({
+            type: 'appointment_rejected',
+            title: 'अर्ज नाकारला (Appointment Rejected)',
+            message: `${data.appointment.applicantName} चा अर्ज नाकारला (${data.appointment.rejectionReason || 'अपात्र'})`,
+            link: '/admin/history'
+          });
+        }
+        if (data.stats) {
+          setDashboardStats(data.stats);
+        }
+      }
+    };
+
+    const handleAppointmentRescheduled = (data) => {
+      if (data) {
+        if (Array.isArray(data.activeQueue)) {
+          setActiveQueue(data.activeQueue);
+        }
+        if (data.appointment) {
+          setHistory((prev) => [
+            data.appointment,
+            ...prev.filter((h) => h.id !== data.appointment.id && h.id !== data.appointment.appointmentId)
+          ]);
+
+          addNotification({
+            type: 'appointment_rescheduled',
+            title: 'भेट उद्यासाठी पुनर्नियोजित (Appointment Rescheduled)',
+            message: `${data.appointment.applicantName} यांची भेट उद्यासाठी (${data.rescheduledToDate || 'उद्या'}) पुनर्नियोजित केली.`,
+            link: '/admin/history'
+          });
         }
         if (data.stats) {
           setDashboardStats(data.stats);
@@ -247,34 +364,21 @@ export const QueueProvider = ({ children }) => {
     };
 
     socket.on('office:statusUpdated', handleStatusUpdated);
-    socket.on('office:availabilityUpdated', handleStatusUpdated);
     socket.on('queue:updated', handleQueueUpdated);
     socket.on('appointment:new', handleNewAppointment);
     socket.on('appointment:completed', handleAppointmentCompleted);
     socket.on('appointment:rejected', handleAppointmentRejected);
+    socket.on('appointment:rescheduled', handleAppointmentRescheduled);
 
     return () => {
       socket.off('office:statusUpdated', handleStatusUpdated);
-      socket.off('office:availabilityUpdated', handleStatusUpdated);
       socket.off('queue:updated', handleQueueUpdated);
       socket.off('appointment:new', handleNewAppointment);
       socket.off('appointment:completed', handleAppointmentCompleted);
       socket.off('appointment:rejected', handleAppointmentRejected);
+      socket.off('appointment:rescheduled', handleAppointmentRescheduled);
     };
-  }, [adminToken, showToast]);
-
-  // Persist locally for offline access
-  useEffect(() => {
-    localStorage.setItem('zp_office_online', JSON.stringify(isOnline));
-  }, [isOnline]);
-
-  useEffect(() => {
-    localStorage.setItem('zp_active_queue', JSON.stringify(activeQueue));
-  }, [activeQueue]);
-
-  useEffect(() => {
-    localStorage.setItem('zp_history', JSON.stringify(history));
-  }, [history]);
+  }, [adminToken, showToast, addNotification]);
 
   // 1. Office Status Toggle (Central Authority in Backend via Axios)
   const toggleOfficeStatus = async (newStatus) => {
@@ -371,7 +475,54 @@ export const QueueProvider = ({ children }) => {
     }
   };
 
-  // 5. Admin Authentication (Axios authService)
+  // 4b. Admin Reschedules Appointment / Come Tomorrow
+  const rescheduleAppointment = async (id, rescheduledToDate, rescheduleMessage, remarks) => {
+    setIsActionLoading(true);
+    try {
+      const res = await appointmentService.rescheduleAppointment(id, rescheduledToDate, rescheduleMessage, remarks);
+      if (res && res.success) {
+        if (Array.isArray(res.activeQueue)) {
+          setActiveQueue(res.activeQueue);
+        } else {
+          setActiveQueue((prev) => prev.filter((item) => item.id !== id && item.appointmentId !== id));
+        }
+        if (res.appointment) {
+          setHistory((prev) => [res.appointment, ...prev.filter((h) => h.id !== id)]);
+        }
+        showToast(`Appointment ${id} rescheduled for ${rescheduledToDate || 'tomorrow'}.`, 'info');
+        loadDashboardOverview();
+        return res;
+      }
+    } catch (err) {
+      showToast(`Failed to reschedule appointment: ${err.message}`, 'error');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  // 4b. Admin extends/increases appointment time by +5 minutes
+  const extendAppointmentTime = async (id, minutes = 5) => {
+    setIsActionLoading(true);
+    try {
+      const res = await appointmentService.extendAppointmentTime(id, minutes);
+      if (res && res.success) {
+        if (Array.isArray(res.activeQueue)) {
+          setActiveQueue(res.activeQueue);
+        }
+        if (res.stats) {
+          setDashboardStats(res.stats);
+        }
+        showToast(`Appointment ${id} time extended by +${minutes} min.`, 'success');
+        return res;
+      }
+    } catch (err) {
+      showToast(`Failed to extend time: ${err.message}`, 'error');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  // 5. Admin Authentication (Axios authService - 100% Real API)
   const login = async (username, password) => {
     setIsActionLoading(true);
     try {
@@ -414,15 +565,6 @@ export const QueueProvider = ({ children }) => {
     }
   };
 
-  // Reset to default mock data (Demo tool)
-  const resetToMockData = () => {
-    setActiveQueue(INITIAL_ACTIVE_APPOINTMENTS);
-    setHistory(INITIAL_HISTORY_APPOINTMENTS);
-    setSlotDuration(20);
-    setIsOnline(true);
-    showToast('Demo data reset to initial state.', 'info');
-  };
-
   return (
     <QueueContext.Provider
       value={{
@@ -441,11 +583,18 @@ export const QueueProvider = ({ children }) => {
         submitAppointment,
         completeAppointment,
         rejectAppointment,
+        rescheduleAppointment,
+        extendAppointmentTime,
         adminUser,
         adminToken,
         login,
         logout,
-        resetToMockData,
+        notifications,
+        unreadNotificationsCount,
+        addNotification,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        clearNotifications,
         isNetworkOnline,
         toast,
         showToast,

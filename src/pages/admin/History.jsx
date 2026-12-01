@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { HistoryFilters } from '../../components/admin/HistoryFilters';
 import { HistoryTable } from '../../components/admin/HistoryTable';
 import { useQueue } from '../../context/QueueContext';
@@ -14,7 +14,6 @@ export const History = () => {
   const [records, setRecords] = useState(contextHistory || []);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Fetch filtered records from backend with Axios historyService
   const fetchFilteredHistory = useCallback(async (search, status) => {
     setIsLoading(true);
     try {
@@ -30,7 +29,6 @@ export const History = () => {
       }
     } catch (err) {
       console.warn('[History] Axios fetch notice (using cache):', err.message);
-      // In-memory fallback
       setRecords(
         contextHistory.filter((item) => {
           if (status !== 'ALL' && item.status !== status) return false;
@@ -59,14 +57,12 @@ export const History = () => {
     return () => clearTimeout(timer);
   }, [searchQuery, statusFilter, fetchFilteredHistory]);
 
-  // Sync when context history updates
   useEffect(() => {
     if (!searchQuery && statusFilter === 'ALL') {
       setRecords(contextHistory);
     }
   }, [contextHistory, searchQuery, statusFilter]);
 
-  // CSV Export utility
   const handleExportCsv = () => {
     if (records.length === 0) return;
 
@@ -74,26 +70,30 @@ export const History = () => {
       'Appointment ID',
       'Applicant Name',
       'Mobile Number',
+      'School Name',
+      'Designation',
       'Reason',
       'Location',
       'Original Queue No',
       'Status',
       'Submitted At',
-      'Completed/Rejected At',
-      'Reason / Remarks',
+      'Resolved / Rescheduled At',
+      'Reason / Reschedule Note',
     ];
 
     const rows = records.map((item) => [
       item.id,
       `"${item.applicantName?.replace(/"/g, '""') || ''}"`,
       item.mobileNumber,
+      `"${item.schoolName?.replace(/"/g, '""') || ''}"`,
+      `"${item.designation?.replace(/"/g, '""') || ''}"`,
       `"${item.reason?.replace(/"/g, '""') || ''}"`,
       `"${item.location?.replace(/"/g, '""') || ''}"`,
       item.originalQueuePosition || '',
       item.status,
       item.submittedAt || '',
-      item.completedAt || item.rejectedAt || '',
-      `"${(item.rejectionReason || item.adminRemarks || '')?.replace(/"/g, '""')}"`,
+      item.completedAt || item.rescheduledAt || item.rejectedAt || '',
+      `"${(item.rejectionReason || item.rescheduleMessage || item.adminRemarks || '')?.replace(/"/g, '""')}"`,
     ]);
 
     const csvContent =
@@ -112,29 +112,25 @@ export const History = () => {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       {/* Title & Stats Card */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="bg-white p-4 rounded-md border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base sm:text-xl font-bold text-slate-800 font-devanagari">
+          <h2 className="text-base sm:text-xl font-bold text-slate-900 font-devanagari border-l-4 border-amber-600 pl-2.5">
             {t('historyTitle')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            पूर्ण व नाकारलेल्या सर्व भेटींच्या अधिकृत नोंदी (Audit Trail)
+          <p className="text-xs sm:text-sm text-slate-700 mt-1">
+            पूर्ण, नाकारलेल्या व पुनर्नियोजित सर्व भेटींच्या अधिकृत नोंदी (Audit Trail)
           </p>
         </div>
 
-        <div className="self-start sm:self-auto bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 flex items-center gap-2">
-          {isLoading && (
-            <span className="w-2 h-2 rounded-full bg-gov-700 animate-ping" />
-          )}
-          <span className="text-xs font-bold text-slate-700">
-            एकूण {records.length} नोंदी (Filtered Records)
+        <div className="self-start sm:self-auto bg-slate-100 px-3 py-1.5 rounded border border-slate-300 flex items-center gap-2">
+          <span className="text-xs font-bold text-slate-900 tabular-nums">
+            {isLoading ? 'लोड होत आहे...' : `एकूण ${records.length} नोंदी (Filtered Records)`}
           </span>
         </div>
       </div>
 
-      {/* Search & Filter Bar */}
       <HistoryFilters
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -144,7 +140,6 @@ export const History = () => {
         totalCount={records.length}
       />
 
-      {/* History Records (Cards on mobile, Data Table on tablet/desktop) */}
       <HistoryTable records={records} />
     </div>
   );

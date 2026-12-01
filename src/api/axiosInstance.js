@@ -1,7 +1,29 @@
 import axios from 'axios';
 
-// Get backend API Base URL from environment variables
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+/**
+ * Resolves the backend API Base URL safely.
+ * Handles trailing slashes, missing '/api', and avoids accidentally pointing to the Vite frontend port (5173).
+ */
+const resolveApiBaseUrl = () => {
+  let url = import.meta.env.VITE_API_BASE_URL;
+
+  // If unset, empty, or pointing to the frontend port (5173), fallback to backend port 5000
+  if (!url || url.includes('localhost:5173') || url.includes('127.0.0.1:5173')) {
+    return 'http://localhost:5000/api';
+  }
+
+  // Strip trailing slashes
+  url = url.trim().replace(/\/+$/, '');
+
+  // Ensure /api suffix is present
+  if (!url.endsWith('/api') && !url.includes('/api/')) {
+    url = `${url}/api`;
+  }
+
+  return url;
+};
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 /**
  * Centralized Axios instance with timeout and standard headers
@@ -46,7 +68,7 @@ axiosInstance.interceptors.response.use(
     if (error.code === 'ECONNABORTED') {
       message = 'Request timed out. Please check your network connection.';
     } else if (!error.response) {
-      message = 'Network error: Unable to reach the server. Please check your internet connection.';
+      message = 'Network error: Unable to reach the server. Please check that the backend is running.';
     } else if (status === 401) {
       message = data?.message || 'Session expired or unauthorized. Please log in again.';
 
@@ -68,16 +90,20 @@ axiosInstance.interceptors.response.use(
     } else if (status === 404) {
       message = data?.message || 'Requested resource was not found.';
     } else if (status === 422 || status === 400) {
-      message = data?.message || 'Validation error. Please verify the entered details.';
+      if (Array.isArray(data?.errors) && data.errors.length > 0) {
+        message = data.errors.map((e) => e.msg || e.message).join(' | ');
+      } else {
+        message = data?.message || 'Invalid data submitted. Please check the form fields.';
+      }
     } else if (status >= 500) {
-      message = data?.message || 'Internal server error. The IT team has been notified.';
+      message = data?.message || 'Server error. Please contact the administrator.';
     }
 
-    // Enhance the error object
     const enhancedError = new Error(message);
     enhancedError.status = status;
     enhancedError.code = data?.code || error.code;
-    enhancedError.details = data;
+    enhancedError.data = data;
+    enhancedError.originalError = error;
 
     return Promise.reject(enhancedError);
   }

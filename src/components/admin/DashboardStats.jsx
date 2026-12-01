@@ -1,166 +1,212 @@
 import React from 'react';
-import { Users, Clock, CheckCircle2, XCircle, ArrowRight, MapPin, Calendar } from 'lucide-react';
+import { Users, Clock, CheckCircle2, XCircle, ArrowRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { ErrorBoundary } from '../common/ErrorBoundary';
+import { formatTime12h, getAppointmentDisplayTime } from '../../utils/timeUtils';
 
-export const DashboardStats = () => {
-  const { activeQueue, history, dashboardStats } = useQueue();
+const DashboardStatsInner = () => {
+  const { activeQueue = [], history = [], dashboardStats, slotDuration = 20, extendAppointmentTime } = useQueue();
   const { t } = useLanguage();
 
-  const completedCount = dashboardStats?.completed ?? history.filter((item) => item.status === 'COMPLETED').length;
-  const rejectedCount = dashboardStats?.rejected ?? history.filter((item) => item.status === 'REJECTED').length;
-  const totalToday = dashboardStats?.todayTotal || (activeQueue.length + completedCount + rejectedCount);
-  const activeCount = dashboardStats?.activeQueue ?? activeQueue.length;
+  const safeQueue = Array.isArray(activeQueue) ? activeQueue.filter(Boolean) : [];
+  const safeHistory = Array.isArray(history) ? history.filter(Boolean) : [];
 
-  const currentServing = activeQueue.length > 0 ? activeQueue[0] : null;
-  const nextUp = activeQueue.length > 1 ? activeQueue[1] : null;
+  const completedCount = dashboardStats?.completed ?? safeHistory.filter((item) => item.status === 'COMPLETED').length;
+  const rejectedCount = dashboardStats?.rejected ?? safeHistory.filter((item) => item.status === 'REJECTED').length;
+  const totalToday = dashboardStats?.todayTotal || (safeQueue.length + completedCount + rejectedCount);
+  const activeCount = dashboardStats?.activeQueue ?? safeQueue.length;
+
+  const currentServing = safeQueue.length > 0 ? safeQueue[0] : null;
+  const nextUp = safeQueue.length > 1 ? safeQueue[1] : null;
+
+  const formatSlotTime = (item) => {
+    if (!item) return '';
+    if (item.appointmentTime) return item.appointmentTime;
+    if (item.bookingTime) return item.bookingTime;
+    const raw = item.estimatedTimeFormatted || item.timeSlot || item.estimatedStartTime || '';
+    if (typeof raw !== 'string' || !raw.trim()) {
+      return item.submittedAt || item.createdAt ? formatTime12h(item.submittedAt || item.createdAt) : '';
+    }
+
+    try {
+      const parts = raw.split(/[–-]/);
+      return parts && parts[0] ? parts[0].trim() : raw.trim();
+    } catch {
+      return '';
+    }
+  };
+
+  const formatCurrentServingSlot = (item) => {
+    if (!item) return '02:00 PM – 02:20 PM';
+    return getAppointmentDisplayTime(item, slotDuration, true);
+  };
+
+  const nextUpTime = formatSlotTime(nextUp);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-4">
       {/* 4 Key Metric Cards (2x2 on mobile, 1x4 on desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Active Queue */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
-          <div>
-            <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-slate-800 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
               {t('activeQueueCount')}
             </p>
-            <h4 className="text-2xl sm:text-3xl font-black text-gov-900 mt-1">
+            <h4 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
               {activeCount}
             </h4>
-            <span className="text-[10px] sm:text-xs text-emerald-600 font-semibold flex items-center gap-1.5 mt-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+            <span className="text-[11px] text-emerald-800 font-semibold mt-0.5 block">
               Live In Waiting
             </span>
           </div>
-          <div className="p-3 sm:p-3.5 rounded-2xl bg-blue-50 text-gov-700">
-            <Users className="w-6 h-6 sm:w-7 sm:h-7" />
+          <div className="p-2.5 rounded bg-slate-100 border border-slate-200 text-slate-800 flex-shrink-0">
+            <Users className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
         {/* Today's Total */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
-          <div>
-            <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-amber-600 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
               {t('todaysTotal')}
             </p>
-            <h4 className="text-2xl sm:text-3xl font-black text-slate-800 mt-1">
+            <h4 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
               {totalToday}
             </h4>
-            <span className="text-[10px] sm:text-xs text-slate-400 font-medium mt-1 block">
+            <span className="text-[11px] text-slate-600 font-medium mt-0.5 block">
               Tokens Issued Today
             </span>
           </div>
-          <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 text-slate-600">
-            <Clock className="w-6 h-6 sm:w-7 sm:h-7" />
+          <div className="p-2.5 rounded bg-slate-100 border border-slate-200 text-slate-800 flex-shrink-0">
+            <Clock className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
         {/* Completed */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
-          <div>
-            <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-emerald-700 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
               {t('completedCount')}
             </p>
-            <h4 className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1">
+            <h4 className="text-2xl sm:text-3xl font-bold text-emerald-800 mt-1 tabular-nums">
               {completedCount}
             </h4>
-            <span className="text-[10px] sm:text-xs text-emerald-600 font-medium mt-1 block">
+            <span className="text-[11px] text-emerald-800 font-medium mt-0.5 block">
               Grievances Resolved
             </span>
           </div>
-          <div className="p-3 sm:p-3.5 rounded-2xl bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="w-6 h-6 sm:w-7 sm:h-7" />
+          <div className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 flex-shrink-0">
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
         {/* Rejected */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
-          <div>
-            <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-red-700 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
               {t('rejectedCount')}
             </p>
-            <h4 className="text-2xl sm:text-3xl font-black text-rose-700 mt-1">
+            <h4 className="text-2xl sm:text-3xl font-bold text-red-800 mt-1 tabular-nums">
               {rejectedCount}
             </h4>
-            <span className="text-[10px] sm:text-xs text-rose-500 font-medium mt-1 block">
+            <span className="text-[11px] text-red-800 font-medium mt-0.5 block">
               Non-jurisdiction
             </span>
           </div>
-          <div className="p-3 sm:p-3.5 rounded-2xl bg-rose-50 text-rose-600">
-            <XCircle className="w-6 h-6 sm:w-7 sm:h-7" />
+          <div className="p-2.5 rounded bg-red-50 border border-red-200 text-red-800 flex-shrink-0">
+            <XCircle className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
       </div>
 
-      {/* Currently In Office / Serving Spotlight */}
-      <div className="bg-gradient-to-br from-gov-900 to-gov-950 text-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-gov-lg border border-gov-800 relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 sm:pb-4 border-b border-gov-800/80 gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+      {/* Currently In Office / Serving Spotlight (High-Contrast Official Card) */}
+      <div className="bg-white rounded-md border border-slate-300 overflow-hidden">
+        <div className="bg-slate-900 text-white px-4 py-3 border-b-2 border-amber-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-300">
               {t('currentlyServing')} (Token #1)
             </span>
           </div>
           <Link
             to="/admin/appointments"
-            className="text-xs font-bold text-amber-300 hover:text-white flex items-center gap-1 transition-colors self-start sm:self-auto"
+            className="text-xs font-bold text-white hover:text-amber-300 flex items-center gap-1 transition-colors self-start sm:self-auto underline underline-offset-2"
           >
-            Manage Live Queue <ArrowRight className="w-4 h-4" />
+            <span>Manage Live Queue</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
 
         {currentServing ? (
-          <div className="pt-3 sm:pt-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div>
-                <div className="inline-block bg-amber-400 text-gov-950 text-xs font-extrabold px-2.5 py-0.5 rounded-full mb-1.5">
-                  {currentServing.id}
-                </div>
-                <h3 className="text-lg sm:text-2xl font-bold text-white leading-tight font-devanagari">
-                  {currentServing.applicantName}
+          <div className="p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-block bg-amber-100 text-amber-950 border border-amber-400 text-xs font-bold px-2.5 py-0.5 rounded font-mono">
+                  {currentServing.id || currentServing.appointmentId || 'ZP-TOKEN'}
+                </span>
+                <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight font-devanagari">
+                  {currentServing.applicantName || 'नागरिक'}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-300 flex items-center gap-2 mt-1">
-                  <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                  <span>{currentServing.location}</span>
+                {(currentServing.schoolName || currentServing.designation) && (
+                  <p className="text-xs sm:text-sm text-slate-700 font-medium font-devanagari">
+                    {currentServing.schoolName}
+                    {currentServing.schoolName && currentServing.designation ? ' | ' : ''}
+                    {currentServing.designation}
+                  </p>
+                )}
+                <p className="text-xs sm:text-sm text-slate-700 flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-slate-700 flex-shrink-0" aria-hidden="true" />
+                  <span>{currentServing.location || currentServing.sourceLocation || 'Nanded'}</span>
                 </p>
               </div>
 
-              <div className="bg-gov-800/70 p-3 sm:p-4 rounded-2xl border border-gov-700/80 text-left md:text-right min-w-[200px]">
-                <span className="text-[10px] sm:text-xs uppercase font-bold text-slate-400 block">
-                  Allocated Time Slot
-                </span>
-                <span className="text-sm sm:text-base font-extrabold text-emerald-300">
-                  {currentServing.estimatedTimeFormatted || currentServing.timeSlot || '02:00 PM – 02:20 PM'}
+              <div className="bg-slate-50 p-3 rounded border border-slate-300 text-left md:text-right min-w-[210px]">
+                <div className="flex items-center justify-between md:justify-end gap-2 mb-1">
+                  <span className="text-[11px] uppercase font-bold text-slate-700">
+                    Allocated Time Slot
+                  </span>
+                  {extendAppointmentTime && currentServing && (
+                    <button
+                      type="button"
+                      onClick={() => extendAppointmentTime(currentServing.id || currentServing.appointmentId, 5)}
+                      className="text-xs font-bold text-slate-900 bg-white hover:bg-slate-200 border border-slate-400 px-2 py-0.5 rounded cursor-pointer transition-colors"
+                      title="वेळ +५ मिनिटे वाढवा (Increase time by 5 min)"
+                    >
+                      +5 Min
+                    </button>
+                  )}
+                </div>
+                <span className="text-sm sm:text-base font-bold text-emerald-900 tabular-nums">
+                  {formatCurrentServingSlot(currentServing)}
                 </span>
               </div>
             </div>
 
-            <div className="mt-3 bg-gov-800/50 p-3 sm:p-4 rounded-xl border border-gov-700/50 text-xs sm:text-sm text-slate-200">
-              <span className="font-semibold text-amber-300">भेटीचा उद्देश / तक्रार: </span>
-              <span>{currentServing.reason}</span>
+            <div className="bg-slate-50 p-3.5 rounded border border-slate-200 text-xs sm:text-sm text-slate-900">
+              <span className="font-bold text-slate-800">भेटीचा उद्देश / तक्रार: </span>
+              <span className="font-medium">{currentServing.reason || 'प्रशासकीय भेट'}</span>
               {(currentServing.details || currentServing.issueDetails) && (
-                <p className="mt-1 text-slate-300 text-xs leading-relaxed opacity-90">
+                <p className="mt-1 text-slate-700 text-xs sm:text-sm leading-relaxed">
                   "{currentServing.details || currentServing.issueDetails}"
                 </p>
               )}
             </div>
 
             {nextUp && (
-              <div className="mt-3 text-xs text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between pt-3 border-t border-gov-800 gap-1">
-                <span className="text-slate-400">{t('nextInQueue')}:</span>
-                <span className="text-slate-100 font-semibold">
-                  Token #{nextUp.queuePosition || nextUp.currentQueuePosition || 2} — {nextUp.applicantName}
-                  {nextUp.estimatedTimeFormatted
-                    ? ` (${(nextUp.estimatedTimeFormatted.split(/[–-]/)[0] || nextUp.estimatedTimeFormatted).trim()})`
-                    : ''}
+              <div className="text-xs sm:text-sm text-slate-800 flex flex-col sm:flex-row sm:items-center justify-between pt-3 border-t border-slate-200 gap-1">
+                <span className="font-semibold text-slate-700">{t('nextInQueue')}:</span>
+                <span className="text-slate-900 font-bold">
+                  Token #{nextUp.queuePosition || nextUp.currentQueuePosition || 2} — {nextUp.applicantName || 'नागरिक'}
+                  {nextUpTime ? ` (${nextUpTime})` : ''}
                 </span>
               </div>
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-slate-300 text-xs sm:text-sm">
+          <div className="py-8 px-4 text-center text-slate-700 text-sm">
             <p>{t('noActiveAppointments')}</p>
           </div>
         )}
@@ -168,3 +214,9 @@ export const DashboardStats = () => {
     </div>
   );
 };
+
+export const DashboardStats = (props) => (
+  <ErrorBoundary>
+    <DashboardStatsInner {...props} />
+  </ErrorBoundary>
+);

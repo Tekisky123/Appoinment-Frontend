@@ -9,19 +9,17 @@ import { ToastNotification } from '../components/common/ToastNotification';
 export const AdminLayout = () => {
   const { adminUser, adminToken } = useQueue();
 
-  // Protect admin routes with authentication check
   if (!adminUser || !adminToken) {
     return <Navigate to="/admin/login" replace />;
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col antialiased overflow-x-hidden">
+    <div className="min-h-screen bg-slate-100 flex flex-col overflow-x-hidden">
       <NetworkBanner />
       <AdminHeader />
       <ToastNotification />
 
-      {/* Responsive container: Mobile: full-width / Tablet & Desktop: max-w-7xl */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 py-4 sm:p-6 pb-24 md:pb-8">
         <Outlet />
       </main>
 
