@@ -97,3 +97,60 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   }
 });
+
+// Handle incoming Web Push notifications (wakes phone / fires even when tab is closed or screen is off)
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'जिल्हा परिषद नांदेड | आपला भेट क्रमांक आला आहे',
+    body: 'आपली भेटीची वेळ आली आहे. कृपया सीईओ कार्यालयात यावे.',
+    url: '/',
+    tag: 'zp-turn-alert'
+  };
+
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      data = { ...data, ...parsed };
+    }
+  } catch {
+    if (event.data) {
+      data.body = event.data.text();
+    }
+  }
+
+  const options = {
+    body: data.body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: data.tag || 'zp-turn-alert',
+    renotify: true,
+    requireInteraction: true,
+    silent: false,
+    vibrate: [400, 150, 400, 150, 600],
+    data: {
+      url: data.url || '/',
+      appointmentId: data.appointmentId
+    }
+  };
+
+  event.waitUntil(self.registration.showNotification(data.title, options));
+});
+
+// Focus or open the citizen token screen when the user taps the notification
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url.includes(targetUrl) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
+});

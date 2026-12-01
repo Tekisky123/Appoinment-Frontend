@@ -30,6 +30,24 @@ export const appointmentService = {
     return axiosInstance.get(`/public/appointments/${appointmentId}/status${query}`);
   },
 
+  /**
+   * Fetch Web Push VAPID public key from backend
+   */
+  async getVapidPublicKey() {
+    return axiosInstance.get('/public/push/vapid-key');
+  },
+
+  /**
+   * Subscribe citizen device for Web Push notifications (wakes lock screen / closed tab)
+   * @param {string} appointmentId
+   * @param {object} subscription
+   */
+  async subscribePushNotifications(appointmentId, subscription) {
+    return axiosInstance.post(`/public/appointments/${appointmentId}/subscribe-push`, {
+      subscription
+    });
+  },
+
   // ==================== ADMIN ENDPOINTS ==================== //
 
   /**
@@ -73,6 +91,30 @@ export const appointmentService = {
    */
   async rejectAppointment(id, reason = '', remarks = '') {
     return axiosInstance.patch(`/admin/appointments/${id}/reject`, { reason, remarks });
+  },
+
+  /**
+   * Reschedule appointment / Come Tomorrow (advances FIFO queue)
+   * @param {string} id
+   * @param {string} rescheduledToDate
+   * @param {string} rescheduleMessage
+   * @param {string} [remarks]
+   */
+  async rescheduleAppointment(id, rescheduledToDate = '', rescheduleMessage = '', remarks = '') {
+    return axiosInstance.patch(`/admin/appointments/${id}/reschedule`, {
+      rescheduledToDate,
+      rescheduleMessage,
+      remarks
+    });
+  },
+
+  /**
+   * Extend/Increase appointment time by specified minutes (default +5 minutes)
+   * @param {string} id
+   * @param {number} [minutes]
+   */
+  async extendAppointmentTime(id, minutes = 5) {
+    return axiosInstance.patch(`/admin/appointments/${id}/extend-time`, { minutes });
   },
 
   /**

@@ -8,17 +8,17 @@ export default {
     extend: {
       colors: {
         gov: {
-          50: '#f0f5fa',
-          100: '#e1ecf5',
-          200: '#c3daec',
-          300: '#94bfde',
-          400: '#5e9ecc',
-          500: '#3981b9',
-          600: '#26679e',
-          700: '#1e5280',
-          800: '#1b456b',
-          900: '#0f294a', // Official ZP Navy Blue
-          950: '#0a1a30',
+          50: '#f8fafc',
+          100: '#f1f5f9',
+          200: '#e2e8f0',
+          300: '#cbd5e1',
+          400: '#94a3b8',
+          500: '#64748b',
+          600: '#475569',
+          700: '#334155',
+          800: '#1e293b',
+          900: '#0f172a', // Official Authoritative Charcoal Slate
+          950: '#020617',
         },
         gold: {
           400: '#fbbf24',
@@ -32,8 +32,8 @@ export default {
         devanagari: ['"Noto Sans Devanagari"', '"Mukta"', 'sans-serif'],
       },
       boxShadow: {
-        'gov': '0 2px 8px -2px rgba(15, 41, 74, 0.08), 0 1px 4px -1px rgba(15, 41, 74, 0.04)',
-        'gov-lg': '0 8px 24px -4px rgba(15, 41, 74, 0.12), 0 4px 12px -2px rgba(15, 41, 74, 0.06)',
+        'gov': '0 1px 2px 0 rgba(15, 23, 42, 0.06)',
+        'gov-lg': '0 2px 6px -1px rgba(15, 23, 42, 0.08)',
       }
     },
   },

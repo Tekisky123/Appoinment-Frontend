@@ -1,38 +1,49 @@
 /**
  * Time utility functions for ZP CEO Queue Management System
- * Standard appointment slot duration: 20 minutes
+ * Standard Timezone: Asia/Kolkata (IST)
  */
 
-// Helper to format Date into 12-hour AM/PM string
+export const TIMEZONE = 'Asia/Kolkata';
+
+// Helper to format Date into 12-hour AM/PM string (Asia/Kolkata IST)
 export function formatTime12h(date, language = 'en') {
   if (!date) return '';
-  const d = new Date(date);
-  let hours = d.getHours();
-  const minutes = d.getMinutes();
-  const isPM = hours >= 12;
-  hours = hours % 12;
-  hours = hours ? hours : 12; // 0 becomes 12
-  const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
-  const formattedHours = hours < 10 ? `0${hours}` : hours;
-  
-  if (language === 'mr') {
-    const period = isPM ? 'दुपारी / संध्याकाळी' : 'सकाळी';
+  const d = date instanceof Date ? date : new Date(date);
+  if (isNaN(d.getTime())) return '';
+
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    }).format(d);
+  } catch {
+    let hours = d.getHours();
+    const minutes = d.getMinutes();
+    const isPM = hours >= 12;
+    hours = hours % 12;
+    hours = hours ? hours : 12;
+    const formattedMinutes = minutes < 10 ? `0${minutes}` : `${minutes}`;
+    const formattedHours = hours < 10 ? `0${hours}` : `${hours}`;
     return `${formattedHours}:${formattedMinutes} ${isPM ? 'PM' : 'AM'}`;
   }
-  return `${formattedHours}:${formattedMinutes} ${isPM ? 'PM' : 'AM'}`;
 }
 
 // Format full date & time for display
 export function formatDateTime(dateString, language = 'en') {
   if (!dateString) return '-';
-  const d = new Date(dateString);
-  const options = { 
-    day: 'numeric', 
-    month: 'short', 
-    year: 'numeric', 
-    hour: '2-digit', 
-    minute: '2-digit', 
-    hour12: true 
+  const d = dateString instanceof Date ? dateString : new Date(dateString);
+  if (isNaN(d.getTime())) return '-';
+
+  const options = {
+    timeZone: TIMEZONE,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
   };
   return d.toLocaleString(language === 'mr' ? 'mr-IN' : 'en-IN', options);
 }
@@ -40,28 +51,140 @@ export function formatDateTime(dateString, language = 'en') {
 // Format short date (DD/MM/YYYY)
 export function formatDateOnly(dateString) {
   if (!dateString) return '-';
-  const d = new Date(dateString);
-  return d.toLocaleDateString('en-GB'); // DD/MM/YYYY
+  const d = dateString instanceof Date ? dateString : new Date(dateString);
+  if (isNaN(d.getTime())) return '-';
+
+  return d.toLocaleDateString('en-GB', { timeZone: TIMEZONE });
 }
 
 /**
- * Calculates estimated appointment time range for a given queue position.
- * @param {number} queuePosition - 1-indexed queue position
- * @param {number} slotDurationMinutes - Duration per appointment (default: 20 mins)
- * @param {Date|string} baseTime - Starting anchor time
+ * Returns formatted live current time string e.g. "03:15:42 PM"
  */
-export function calculateEstimatedSlot(queuePosition, slotDurationMinutes = 20, baseTime = null) {
-  const start = baseTime ? new Date(baseTime) : new Date();
+export function getLiveTimeString(date = new Date()) {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  }).format(date);
+}
 
-  // If current minutes is not round, round up to next 5 or 10 min interval for clean demonstration
-  const offsetMinutes = (queuePosition - 1) * slotDurationMinutes;
-  
-  const slotStartTime = new Date(start.getTime() + offsetMinutes * 60000);
-  const slotEndTime = new Date(slotStartTime.getTime() + slotDurationMinutes * 60000);
+/**
+ * Returns formatted live current date string e.g. "30 Nov 2026"
+ */
+export function getLiveDateString(date = new Date(), language = 'en') {
+  return new Intl.DateTimeFormat(language === 'mr' ? 'mr-IN' : 'en-IN', {
+    timeZone: TIMEZONE,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }).format(date);
+}
 
-  return {
-    startTime: slotStartTime,
-    endTime: slotEndTime,
-    formattedSlot: `${formatTime12h(slotStartTime)} – ${formatTime12h(slotEndTime)}`
-  };
+/**
+ * Parses time string like "14:00" or "02:00 PM" into minutes from midnight
+ */
+export function parseTimeToMinutes(timeStr) {
+  if (!timeStr) return NaN;
+
+  if (typeof timeStr === 'string' && timeStr.includes(':')) {
+    const parts = timeStr.trim().split(/[:\s]/);
+    let hours = parseInt(parts[0], 10);
+    const minutes = parseInt(parts[1], 10) || 0;
+    const modifier = parts[2] ? parts[2].toUpperCase() : null;
+
+    if (modifier === 'PM' && hours < 12) hours += 12;
+    if (modifier === 'AM' && hours === 12) hours = 0;
+
+    return hours * 60 + minutes;
+  }
+  return NaN;
+}
+
+/**
+ * Formats minutes from midnight into 12-hour format e.g. "03:25 PM"
+ */
+export function formatMinutesTo12h(totalMinutes) {
+  let normalized = Math.max(0, totalMinutes);
+  let hours = Math.floor(normalized / 60) % 24;
+  const minutes = normalized % 60;
+  const period = hours >= 12 ? 'PM' : 'AM';
+
+  hours = hours % 12;
+  if (hours === 0) hours = 12;
+
+  const paddedH = hours < 10 ? `0${hours}` : `${hours}`;
+  const paddedM = minutes < 10 ? `0${minutes}` : `${minutes}`;
+
+  return `${paddedH}:${paddedM} ${period}`;
+}
+
+/**
+ * Safely extracts or recalculates the allocated time slot window of an appointment.
+ * When slotDuration is provided, dynamically calculates the end time based on the appointment's
+ * start time + slotDuration + any extra extensions, ensuring instant reactivity when the admin changes duration in settings.
+ * If checkLiveOvertime is enabled, automatically adds +5 minutes when current time reaches or exceeds the end time.
+ */
+export function getAppointmentDisplayTime(appointment, slotDuration, checkLiveOvertime = false) {
+  if (!appointment) return '';
+
+  let startStr = appointment.estimatedStartTime || appointment.bookingTime;
+  if (!startStr && typeof appointment.appointmentTime === 'string') {
+    const parts = appointment.appointmentTime.split(/[–-]/);
+    if (parts && parts[0]) startStr = parts[0].trim();
+  }
+  if (!startStr && (appointment.submittedAt || appointment.createdAt)) {
+    startStr = formatTime12h(appointment.submittedAt || appointment.createdAt);
+  }
+
+  if (startStr) {
+    const rawStart = startStr.includes('–') || startStr.includes('-')
+      ? startStr.split(/[–-]/)[0].trim()
+      : startStr.trim();
+
+    const startMin = parseTimeToMinutes(rawStart);
+    if (!isNaN(startMin) && startMin > 0) {
+      const extra = Number(appointment.extraExtensionMinutes || 0);
+      const duration = Number(slotDuration) || 20;
+      let endMin = startMin + duration + extra;
+
+      if (checkLiveOvertime) {
+        const now = new Date();
+        const nowParts = new Intl.DateTimeFormat('en-IN', {
+          timeZone: TIMEZONE,
+          hour: 'numeric',
+          minute: 'numeric',
+          hour12: false
+        }).formatToParts(now);
+
+        const h = parseInt(nowParts.find((p) => p.type === 'hour')?.value || '15', 10);
+        const m = parseInt(nowParts.find((p) => p.type === 'minute')?.value || '25', 10);
+        const currentISTMinutes = h * 60 + m;
+
+        // If time reaches or passes scheduled slot end, dynamically add 5 min!
+        if (currentISTMinutes >= endMin) {
+          endMin = Math.max(endMin + 5, currentISTMinutes + 5);
+        } else if (endMin - currentISTMinutes <= 1 && endMin > currentISTMinutes) {
+          endMin += 5;
+        }
+      }
+
+      return `${formatMinutesTo12h(startMin)} – ${formatMinutesTo12h(endMin)}`;
+    }
+  }
+
+  if (typeof appointment.appointmentTime === 'string' && appointment.appointmentTime.trim()) {
+    return appointment.appointmentTime.trim();
+  }
+  if (typeof appointment.estimatedTimeFormatted === 'string' && appointment.estimatedTimeFormatted.trim()) {
+    return appointment.estimatedTimeFormatted.trim();
+  }
+  if (typeof appointment.bookingTime === 'string' && appointment.bookingTime.trim()) {
+    return appointment.bookingTime.trim();
+  }
+  if (appointment.submittedAt || appointment.createdAt) {
+    return formatTime12h(appointment.submittedAt || appointment.createdAt);
+  }
+  return '02:00 PM';
 }

@@ -36,9 +36,11 @@ export const AdminBottomNavigation = () => {
   ];
 
   return (
-    // Hidden on tablets and desktops (>= md breakpoint) where desktop top header nav is used
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-      <div className="max-w-md mx-auto grid grid-cols-4 h-14">
+    <nav
+      aria-label="Mobile bottom navigation"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t-2 border-slate-300 pb-safe"
+    >
+      <div className="max-w-md mx-auto grid grid-cols-4 h-16">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -46,10 +48,10 @@ export const AdminBottomNavigation = () => {
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center relative py-1 text-[11px] font-semibold transition-colors duration-200 active:scale-95 ${
+                `flex flex-col items-center justify-center relative py-1.5 text-xs transition-colors border-t-2 ${
                   isActive
-                    ? 'text-gov-900 font-bold'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'text-slate-900 font-bold border-slate-900 bg-slate-100'
+                    : 'text-slate-700 font-medium border-transparent hover:bg-slate-50'
                 }`
               }
             >
@@ -57,20 +59,16 @@ export const AdminBottomNavigation = () => {
                 <>
                   <div className="relative mb-0.5">
                     <Icon
-                      className={`w-5 h-5 transition-transform ${
-                        isActive ? 'scale-110 text-gov-900 stroke-[2.5]' : 'stroke-[1.8]'
-                      }`}
+                      className={`w-5 h-5 ${isActive ? 'text-slate-900 stroke-[2.2]' : 'stroke-[1.8]'}`}
+                      aria-hidden="true"
                     />
                     {item.badge !== null && (
-                      <span className="absolute -top-1 -right-2 bg-gov-900 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full min-w-4 text-center ring-2 ring-white animate-pulse">
+                      <span className="absolute -top-1.5 -right-2.5 bg-amber-600 text-white text-[10px] font-bold px-1.5 rounded min-w-[18px] text-center tabular-nums">
                         {item.badge}
                       </span>
                     )}
                   </div>
-                  <span className="truncate max-w-[70px]">{item.label}</span>
-                  {isActive && (
-                    <span className="absolute bottom-1 w-8 h-1 bg-gov-900 rounded-full" />
-                  )}
+                  <span className="truncate max-w-[78px]">{item.label}</span>
                 </>
               )}
             </NavLink>
