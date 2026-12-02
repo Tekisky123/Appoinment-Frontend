@@ -99,7 +99,7 @@ export const Success = () => {
     if (getNotificationPermissionState() === 'granted') {
       subscribeToWebPush(appointmentService).then((sub) => {
         if (sub && sub.endpoint) {
-          appointmentService.subscribePush(appointmentId, sub).catch(() => {});
+          appointmentService.subscribePush(appointmentId, sub).catch(() => { });
         }
       });
     }
@@ -364,26 +364,24 @@ export const Success = () => {
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <div className="max-w-lg w-full bg-white rounded-xl border border-slate-200 shadow-gov overflow-hidden">
             <div
-              className={`px-6 py-6 text-center space-y-3 border-b ${
-                isCompleted
-                  ? 'bg-emerald-50/70 border-emerald-200'
-                  : isRescheduled
+              className={`px-6 py-6 text-center space-y-3 border-b ${isCompleted
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : isRescheduled
                   ? 'bg-amber-50/70 border-amber-200'
                   : isExpired
-                  ? 'bg-slate-100 border-slate-200'
-                  : 'bg-rose-50/70 border-rose-200'
-              }`}
+                    ? 'bg-slate-100 border-slate-200'
+                    : 'bg-rose-50/70 border-rose-200'
+                }`}
             >
               <div
-                className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto border ${
-                  isCompleted
-                    ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
-                    : isRescheduled
+                className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto border ${isCompleted
+                  ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
+                  : isRescheduled
                     ? 'bg-amber-100 border-amber-200 text-amber-800'
                     : isExpired
-                    ? 'bg-slate-200 border-slate-300 text-slate-700'
-                    : 'bg-rose-100 border-rose-200 text-rose-700'
-                }`}
+                      ? 'bg-slate-200 border-slate-300 text-slate-700'
+                      : 'bg-rose-100 border-rose-200 text-rose-700'
+                  }`}
               >
                 {isCompleted ? (
                   <CheckCircle2 className="w-7 h-7" />
@@ -406,16 +404,16 @@ export const Success = () => {
                       ? 'भेट पूर्ण झाली आहे'
                       : 'Appointment Completed'
                     : isRescheduled
-                    ? language === 'mr'
-                      ? 'भेट उद्यासाठी पुनर्नियोजित केली आहे'
-                      : 'Appointment Rescheduled'
-                    : isExpired
-                    ? language === 'mr'
-                      ? 'भेटीची वेळ / दिवस समाप्त झाला'
-                      : 'Appointment Session Ended'
-                    : language === 'mr'
-                    ? 'भेट विनंती नाकारण्यात आली'
-                    : 'Appointment Rejected'}
+                      ? language === 'mr'
+                        ? 'भेट उद्यासाठी पुनर्नियोजित केली आहे'
+                        : 'Appointment Rescheduled'
+                      : isExpired
+                        ? language === 'mr'
+                          ? 'भेटीची वेळ / दिवस समाप्त झाला'
+                          : 'Appointment Session Ended'
+                        : language === 'mr'
+                          ? 'भेट विनंती नाकारण्यात आली'
+                          : 'Appointment Rejected'}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                   {isCompleted
@@ -423,10 +421,9 @@ export const Success = () => {
                       ? 'आपली मुख्य कार्यकारी अधिकारी कार्यालयातील भेट यशस्वीरित्या पूर्ण झाली आहे. धन्यवाद.'
                       : 'Your meeting with the CEO Office has been marked as completed. Thank you for visiting.'
                     : isRescheduled
-                    ? `${liveAppointment.rescheduledToDate ? `${liveAppointment.rescheduledToDate} • ` : ''}${
-                        liveAppointment.rescheduleMessage || ''
+                      ? `${liveAppointment.rescheduledToDate ? `${liveAppointment.rescheduledToDate} • ` : ''}${liveAppointment.rescheduleMessage || ''
                       }`
-                    : liveAppointment.rejectionReason ||
+                      : liveAppointment.rejectionReason ||
                       (language === 'mr'
                         ? 'सदर भेट सत्र समाप्त झाले आहे.'
                         : 'This appointment session has ended.')}
@@ -457,9 +454,9 @@ export const Success = () => {
                   <span className="font-medium text-slate-800 tabular-nums text-right">
                     {formatDateTime(
                       liveAppointment.completedAt ||
-                        liveAppointment.rejectedAt ||
-                        liveAppointment.rescheduledAt ||
-                        liveAppointment.expiredAt,
+                      liveAppointment.rejectedAt ||
+                      liveAppointment.rescheduledAt ||
+                      liveAppointment.expiredAt,
                       language
                     )}
                   </span>

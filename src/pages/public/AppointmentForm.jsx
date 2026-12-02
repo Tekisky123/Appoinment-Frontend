@@ -227,7 +227,7 @@ export const AppointmentForm = () => {
 
       const appId = newAppointment.appointmentId || newAppointment.id;
       if (latestSub && appId) {
-        await appointmentService.subscribePush(appId, latestSub).catch(() => {});
+        await appointmentService.subscribePush(appId, latestSub).catch(() => { });
       }
 
       const tokenParam = newAppointment.trackingToken
@@ -338,11 +338,10 @@ export const AppointmentForm = () => {
 
             <div className="flex items-center gap-2.5 flex-shrink-0">
               <span
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
-                  isOnline
-                    ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                    : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                }`}
+                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${isOnline
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                  : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+                  }`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-rose-400'}`} />
                 {isOnline ? t('officeOnline') : t('officeOffline')}
@@ -359,22 +358,20 @@ export const AppointmentForm = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('book')}
-                className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-                  activeTab === 'book'
-                    ? 'border-gov-900 text-gov-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'book'
+                  ? 'border-gov-900 text-gov-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
               >
                 {t('tabBookToken')}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('track')}
-                className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-                  activeTab === 'track'
-                    ? 'border-gov-900 text-gov-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'track'
+                  ? 'border-gov-900 text-gov-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
               >
                 {t('tabTrackToken')}
               </button>
@@ -453,15 +450,14 @@ export const AppointmentForm = () => {
                       </span>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
-                        trackResult.status === 'ACTIVE'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : trackResult.status === 'COMPLETED'
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold ${trackResult.status === 'ACTIVE'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : trackResult.status === 'COMPLETED'
                           ? 'bg-blue-50 text-blue-700 border border-blue-200'
                           : trackResult.status === 'REJECTED'
-                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                          : 'bg-slate-100 text-slate-700 border border-slate-200'
-                      }`}
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-slate-100 text-slate-700 border border-slate-200'
+                        }`}
                     >
                       {trackResult.status}
                     </span>
@@ -654,11 +650,10 @@ export const AppointmentForm = () => {
                           if (errors.applicantName) setErrors({ ...errors, applicantName: null });
                         }}
                         placeholder={t('fullNamePlaceholder')}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors ${
-                          errors.applicantName
-                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                            : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                        }`}
+                        className={`w-full pl-9 pr-3 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors ${errors.applicantName
+                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                          }`}
                       />
                     </div>
                     {errors.applicantName && (
@@ -688,11 +683,10 @@ export const AppointmentForm = () => {
                           if (errors.mobileNumber) setErrors({ ...errors, mobileNumber: null });
                         }}
                         placeholder={t('mobilePlaceholder')}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-white border rounded-lg outline-none transition-colors ${
-                          errors.mobileNumber
-                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                            : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                        }`}
+                        className={`w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-white border rounded-lg outline-none transition-colors ${errors.mobileNumber
+                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                          }`}
                       />
                     </div>
                     {errors.mobileNumber && (
@@ -718,11 +712,10 @@ export const AppointmentForm = () => {
                         setFormData({ ...formData, reason: e.target.value });
                         if (errors.reason) setErrors({ ...errors, reason: null });
                       }}
-                      className={`w-full pl-9 pr-4 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors cursor-pointer ${
-                        errors.reason
-                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                      }`}
+                      className={`w-full pl-9 pr-4 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors cursor-pointer ${errors.reason
+                        ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                        : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                        }`}
                     >
                       <option value="">{t('reasonPlaceholder')}</option>
                       {APPOINTMENT_REASONS.map((r) => (
@@ -772,11 +765,10 @@ export const AppointmentForm = () => {
                       if (errors.details) setErrors({ ...errors, details: null });
                     }}
                     placeholder={t('detailsPlaceholder')}
-                    className={`w-full p-3 text-sm bg-white border rounded-lg outline-none transition-colors ${
-                      errors.details
-                        ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                        : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                    }`}
+                    className={`w-full p-3 text-sm bg-white border rounded-lg outline-none transition-colors ${errors.details
+                      ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                      : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                      }`}
                   />
                   {errors.details && (
                     <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
@@ -804,11 +796,10 @@ export const AppointmentForm = () => {
                           if (errors.location) setErrors({ ...errors, location: null });
                         }}
                         placeholder={t('locationPlaceholder')}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors ${
-                          errors.location
-                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                            : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                        }`}
+                        className={`w-full pl-9 pr-3 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors ${errors.location
+                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                          }`}
                       />
                     </div>
                     {errors.location && (
