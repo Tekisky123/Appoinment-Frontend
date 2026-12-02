@@ -128,8 +128,8 @@ export const AppointmentForm = () => {
               ? 'नोटिफिकेशन परवानगी नाकारली आहे. कृपया ब्राउझरच्या Site Settings मधून Notifications Allow करा.'
               : 'Notifications are blocked. Please enable Notifications in your browser Site Settings to continue.'
             : language === 'mr'
-            ? 'अर्ज सादर करण्यासाठी नोटिफिकेशन व अलर्ट ध्वनी परवानगी अनिवार्य आहे.'
-            : 'Notification & alert sound permission is compulsory before submitting.';
+              ? 'अर्ज सादर करण्यासाठी नोटिफिकेशन व अलर्ट ध्वनी परवानगी अनिवार्य आहे.'
+              : 'Notification & alert sound permission is compulsory before submitting.';
         setPermissionError(msg);
         return false;
       }
@@ -298,11 +298,11 @@ export const AppointmentForm = () => {
   const trackedCountdown =
     trackResult && trackResult.status === 'ACTIVE'
       ? computeClientWaitCountdown({
-          queuePosition: trackResult.queuePosition,
-          servingStartedAt: trackResult.servingStartedAt,
-          slotDurationMinutes: trackResult.slotDurationMinutes || slotDuration,
-          clockOffsetMs: trackClockOffsetMs
-        })
+        queuePosition: trackResult.queuePosition,
+        servingStartedAt: trackResult.servingStartedAt,
+        slotDurationMinutes: trackResult.slotDurationMinutes || slotDuration,
+        clockOffsetMs: trackClockOffsetMs
+      })
       : null;
 
   return (
@@ -479,8 +479,8 @@ export const AppointmentForm = () => {
                                 ? 'सध्याची स्थिती'
                                 : 'Status'
                               : language === 'mr'
-                              ? 'अंदाजित प्रतीक्षा'
-                              : 'Wait Countdown'}
+                                ? 'अंदाजित प्रतीक्षा'
+                                : 'Wait Countdown'}
                           </span>
                           <span className="text-lg font-bold font-mono text-gov-900 tabular-nums">
                             {trackResult.queuePosition === 1
@@ -833,17 +833,15 @@ export const AppointmentForm = () => {
 
                 {/* Permission Status Bar */}
                 <div
-                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    allPermissionsGranted
-                      ? 'bg-emerald-50/60 border-emerald-200'
-                      : 'bg-amber-50/70 border-amber-300'
-                  }`}
+                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${allPermissionsGranted
+                    ? 'bg-emerald-50/60 border-emerald-200'
+                    : 'bg-amber-50/70 border-amber-300'
+                    }`}
                 >
                   <div className="flex items-start gap-2.5">
                     <BellRing
-                      className={`w-4 h-4 flex-shrink-0 mt-0.5 ${
-                        allPermissionsGranted ? 'text-emerald-700' : 'text-amber-800'
-                      }`}
+                      className={`w-4 h-4 flex-shrink-0 mt-0.5 ${allPermissionsGranted ? 'text-emerald-700' : 'text-amber-800'
+                        }`}
                     />
                     <div className="text-xs">
                       <p className="font-semibold text-slate-900">
@@ -852,8 +850,8 @@ export const AppointmentForm = () => {
                             ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी सक्रिय आहे'
                             : 'Notifications & Alert Sound Enabled'
                           : language === 'mr'
-                          ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी आवश्यक आहे'
-                          : 'Notification & Alert Sound Permission Required'}
+                            ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी आवश्यक आहे'
+                            : 'Notification & Alert Sound Permission Required'}
                       </p>
                       <p className="text-[11px] text-slate-600">
                         {pushSub
@@ -861,8 +859,8 @@ export const AppointmentForm = () => {
                             ? 'बॅकग्राउंड पुश अलर्ट तयार'
                             : 'Background push ready'
                           : language === 'mr'
-                          ? 'अर्ज सादर करण्यापूर्वी परवानगी द्या'
-                          : 'Grant permission before submitting'}
+                            ? 'अर्ज सादर करण्यापूर्वी परवानगी द्या'
+                            : 'Grant permission before submitting'}
                       </p>
                     </div>
                   </div>

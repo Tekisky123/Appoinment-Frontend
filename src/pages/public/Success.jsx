@@ -254,7 +254,7 @@ export const Success = () => {
       setNotifPermission(result.permission);
       setSoundReady(Boolean(result.audioUnlocked));
       if (result.subscription && appointmentId) {
-        await appointmentService.subscribePush(appointmentId, result.subscription).catch(() => {});
+        await appointmentService.subscribePush(appointmentId, result.subscription).catch(() => { });
       }
       if (!result.ok) {
         setPermissionError(
@@ -263,8 +263,8 @@ export const Success = () => {
               ? 'नोटिफिकेशन ब्लॉक आहेत. कृपया Site Settings मधून Allow करा.'
               : 'Notifications are blocked. Please allow Notifications in Site Settings.'
             : language === 'mr'
-            ? 'कृपया सूचना व ध्वनी परवानगी द्या.'
-            : 'Please allow notifications and alert sound.'
+              ? 'कृपया सूचना व ध्वनी परवानगी द्या.'
+              : 'Please allow notifications and alert sound.'
         );
       } else if (isTurnNow && !isMutedByUser) {
         await triggerTurnAlarmAndNotification(liveAppointment);
@@ -548,16 +548,16 @@ export const Success = () => {
                       ? 'अलर्ट ध्वनी सुरू आहे (२ मिनिटांपर्यंत)...'
                       : 'Alert sound playing (auto-stops after 2 min)...'
                     : isMutedByUser
-                    ? language === 'mr'
-                      ? 'अलर्ट ध्वनी म्यूट केला आहे'
-                      : 'Alert sound is muted'
-                    : alertNeedsTap
-                    ? language === 'mr'
-                      ? 'ध्वनी ऐकण्यासाठी Unmute दाबा'
-                      : 'Tap Play Sound to hear alert'
-                    : language === 'mr'
-                    ? 'अलर्ट ध्वनी थांबला आहे'
-                    : 'Alert sound stopped'}
+                      ? language === 'mr'
+                        ? 'अलर्ट ध्वनी म्यूट केला आहे'
+                        : 'Alert sound is muted'
+                      : alertNeedsTap
+                        ? language === 'mr'
+                          ? 'ध्वनी ऐकण्यासाठी Unmute दाबा'
+                          : 'Tap Play Sound to hear alert'
+                        : language === 'mr'
+                          ? 'अलर्ट ध्वनी थांबला आहे'
+                          : 'Alert sound stopped'}
                 </span>
 
                 {isAlertPlaying ? (
@@ -630,8 +630,8 @@ export const Success = () => {
                       ? 'अलर्ट ध्वनी सुरू आहे (कमाल २ मिनिटे)'
                       : 'Alert sound looping (auto-stops after 2 min)'
                     : language === 'mr'
-                    ? 'कृपया प्रवेशद्वारावर आपला टोकन क्रमांक दाखवा.'
-                    : 'Please present your Appointment ID at the office desk.'}
+                      ? 'कृपया प्रवेशद्वारावर आपला टोकन क्रमांक दाखवा.'
+                      : 'Please present your Appointment ID at the office desk.'}
                 </p>
               </div>
             </div>
@@ -719,8 +719,8 @@ export const Success = () => {
                             ? 'सध्याची स्थिती'
                             : 'Current Status'
                           : language === 'mr'
-                          ? 'अंदाजित प्रतीक्षा वेळ'
-                          : 'Waiting Countdown'}
+                            ? 'अंदाजित प्रतीक्षा वेळ'
+                            : 'Waiting Countdown'}
                       </span>
                     </span>
                     <span className="font-mono font-bold text-lg text-white tabular-nums">
