@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zp-queue-cache-v2';
+const CACHE_NAME = 'zp-queue-cache-v3';
 const OFFLINE_URL = '/offline.html';
 
 const STATIC_ASSETS = [
@@ -86,7 +86,7 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Handle Web Push notifications even when Chrome / mobile browser is closed
+// Cross-browser Web Push handler (Chrome, Edge, Firefox, Safari 16.4+ PWA)
 self.addEventListener('push', (event) => {
   let payload = {
     type: 'YOUR_TURN',
@@ -107,7 +107,7 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const options = {
+  const fullOptions = {
     body: payload.body,
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
@@ -123,13 +123,22 @@ self.addEventListener('push', (event) => {
     },
     actions:
       payload.type === 'YOUR_TURN'
-        ? [{ action: 'open-alert', title: 'Open & Stop Alert' }]
+        ? [{ action: 'open-alert', title: 'Open & Manage Alert' }]
         : [{ action: 'open', title: 'View Status' }]
+  };
+
+  const basicOptions = {
+    body: payload.body,
+    icon: '/icons/icon-192.png',
+    tag: fullOptions.tag,
+    data: fullOptions.data
   };
 
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(payload.title, options),
+      self.registration.showNotification(payload.title, fullOptions).catch(() =>
+        self.registration.showNotification(payload.title, basicOptions)
+      ),
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
         for (const client of clients) {
           client.postMessage({
@@ -142,7 +151,6 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Focus or open the appointment pass page when notification is clicked
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || '/appointment/zp-ceo-nanded';
@@ -172,61 +180,4 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
-});
-
-// Handle incoming Web Push notifications (wakes phone / fires even when tab is closed or screen is off)
-self.addEventListener('push', (event) => {
-  let data = {
-    title: 'जिल्हा परिषद नांदेड | आपला भेट क्रमांक आला आहे',
-    body: 'आपली भेटीची वेळ आली आहे. कृपया सीईओ कार्यालयात यावे.',
-    url: '/',
-    tag: 'zp-turn-alert'
-  };
-
-  try {
-    if (event.data) {
-      const parsed = event.data.json();
-      data = { ...data, ...parsed };
-    }
-  } catch {
-    if (event.data) {
-      data.body = event.data.text();
-    }
-  }
-
-  const options = {
-    body: data.body,
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
-    tag: data.tag || 'zp-turn-alert',
-    renotify: true,
-    requireInteraction: true,
-    silent: false,
-    vibrate: [400, 150, 400, 150, 600],
-    data: {
-      url: data.url || '/',
-      appointmentId: data.appointmentId
-    }
-  };
-
-  event.waitUntil(self.registration.showNotification(data.title, options));
-});
-
-// Focus or open the citizen token screen when the user taps the notification
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
-
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url.includes(targetUrl) && 'focus' in client) {
-          return client.focus();
-        }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
-  );
 });

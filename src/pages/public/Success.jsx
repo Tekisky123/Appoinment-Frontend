@@ -13,7 +13,8 @@ import {
   Volume2,
   VolumeX,
   BellRing,
-  CalendarClock
+  CalendarClock,
+  X
 } from 'lucide-react';
 import { ZpLogo } from '../../components/common/ZpLogo';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
@@ -24,8 +25,11 @@ import { socket, appointmentService } from '../../api';
 import {
   getNotificationPermissionState,
   isAudioUnlocked,
+  isAudioMuted,
   requestCompulsoryPermissions,
   startLoopingAlertAudio,
+  muteAlertAudio,
+  unmuteAlertAudio,
   stopLoopingAlertAudio,
   showTurnOsNotification,
   subscribeToWebPush
@@ -50,12 +54,14 @@ export const Success = () => {
   const [isFetching, setIsFetching] = useState(!stateAppointment && Boolean(appointmentId));
   const [copied, setCopied] = useState(false);
 
-  // Alert & Audio State
+  // Alert, Permission & Popup State
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionState());
   const [soundReady, setSoundReady] = useState(() => isAudioUnlocked());
+  const [isMuted, setIsMuted] = useState(() => isAudioMuted());
   const [isAlertPlaying, setIsAlertPlaying] = useState(false);
   const [alertNeedsTap, setAlertNeedsTap] = useState(false);
-  const [alertAcknowledged, setAlertAcknowledged] = useState(false);
+  const [turnPopupOpen, setTurnPopupOpen] = useState(false);
+  const [turnPopupDismissed, setTurnPopupDismissed] = useState(false);
   const hasSentTurnOsNotifRef = useRef(false);
 
   const fetchLatestStatus = useCallback(async () => {
@@ -95,13 +101,16 @@ export const Success = () => {
 
   const triggerTurnAlarmAndNotification = useCallback(
     async (appData) => {
-      if (alertAcknowledged) return;
-      const started = await startLoopingAlertAudio();
-      if (started) {
-        setIsAlertPlaying(true);
-        setAlertNeedsTap(false);
-      } else {
-        setAlertNeedsTap(true);
+      setTurnPopupOpen(true);
+
+      if (!isAudioMuted()) {
+        const started = await startLoopingAlertAudio();
+        if (started) {
+          setIsAlertPlaying(true);
+          setAlertNeedsTap(false);
+        } else {
+          setAlertNeedsTap(true);
+        }
       }
 
       if (!hasSentTurnOsNotifRef.current) {
@@ -118,7 +127,7 @@ export const Success = () => {
         });
       }
     },
-    [alertAcknowledged, appointmentId, resolvedOffice]
+    [appointmentId, resolvedOffice]
   );
 
   // Listen to Service Worker push messages + Socket.IO + 5s polling
@@ -148,6 +157,7 @@ export const Success = () => {
 
     const handleYourTurn = (turnData) => {
       if (turnData && turnData.appointmentId === appointmentId) {
+        setTurnPopupDismissed(false);
         triggerTurnAlarmAndNotification(turnData);
       }
     };
@@ -158,6 +168,7 @@ export const Success = () => {
         if (payload?.appointmentId === appointmentId) {
           fetchLatestStatus();
           if (payload.type === 'YOUR_TURN') {
+            setTurnPopupDismissed(false);
             triggerTurnAlarmAndNotification(payload);
           }
         }
@@ -200,24 +211,26 @@ export const Success = () => {
   const isActive = status === 'ACTIVE';
   const isTurnNow = isActive && (liveAppointment?.queuePosition === 1 || urlTurnAlert);
 
-  // Start looping alert.mp3 when Token #1 is active; stop immediately when appointment ends
+  // Trigger Turn Popup + looping alert.mp3 when Token #1 becomes active; close & silence immediately when ended
   useEffect(() => {
     if (!isActive) {
       stopLoopingAlertAudio();
       const resetTimer = setTimeout(() => {
         setIsAlertPlaying(false);
         setAlertNeedsTap(false);
+        setTurnPopupOpen(false);
+        setIsMuted(false);
       }, 0);
       return () => clearTimeout(resetTimer);
     }
 
-    if (isTurnNow && !alertAcknowledged) {
+    if (isTurnNow && !turnPopupDismissed) {
       const alarmTimer = setTimeout(() => {
         triggerTurnAlarmAndNotification(liveAppointment);
       }, 0);
       return () => clearTimeout(alarmTimer);
     }
-  }, [isActive, isTurnNow, alertAcknowledged, liveAppointment, triggerTurnAlarmAndNotification]);
+  }, [isActive, isTurnNow, turnPopupDismissed, liveAppointment, triggerTurnAlarmAndNotification]);
 
   const handleEnableAlertsAfterSubmit = async () => {
     const result = await requestCompulsoryPermissions(appointmentService);
@@ -226,16 +239,31 @@ export const Success = () => {
     if (result.subscription && appointmentId) {
       await appointmentService.subscribePush(appointmentId, result.subscription).catch(() => {});
     }
-    if (isTurnNow && !alertAcknowledged && result.ok) {
+    if (isTurnNow && !turnPopupDismissed && result.ok) {
       await triggerTurnAlarmAndNotification(liveAppointment);
     }
   };
 
-  const handleStopAndAcknowledge = () => {
+  const handleToggleMuteInPopup = async () => {
+    if (isMuted || !isAlertPlaying) {
+      const resumed = await unmuteAlertAudio();
+      setIsMuted(false);
+      setIsAlertPlaying(resumed);
+      setAlertNeedsTap(!resumed);
+    } else {
+      muteAlertAudio();
+      setIsMuted(true);
+      setIsAlertPlaying(false);
+    }
+  };
+
+  const handleDismissTurnPopup = () => {
     stopLoopingAlertAudio();
+    setIsMuted(true);
     setIsAlertPlaying(false);
     setAlertNeedsTap(false);
-    setAlertAcknowledged(true);
+    setTurnPopupOpen(false);
+    setTurnPopupDismissed(true);
   };
 
   const handleCopyId = async () => {
@@ -284,6 +312,8 @@ export const Success = () => {
   }
 
   const displayId = liveAppointment.appointmentId || liveAppointment.id;
+  const needsAudioOrNotifSetup =
+    !soundReady || (notifPermission !== 'granted' && notifPermission !== 'unsupported');
 
   // DEDICATED TERMINAL / COMPLETED SCREEN (Never displays active queue token number!)
   if (!isActive) {
@@ -455,89 +485,196 @@ export const Success = () => {
         </header>
       </div>
 
+      {/* TURN ARRIVED POPUP MODAL WITH MUTE / UNMUTE & ACKNOWLEDGE */}
+      {isTurnNow && turnPopupOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+        >
+          <div className="bg-white rounded-xl max-w-md w-full border border-emerald-300 shadow-2xl overflow-hidden">
+            <div className="bg-emerald-700 text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-white/15">
+                  <BellRing className="w-5 h-5 text-amber-300" />
+                </div>
+                <div>
+                  <span className="text-[11px] uppercase tracking-wider text-emerald-100 font-semibold block">
+                    {displayId} • Token #1
+                  </span>
+                  <h2 className="text-sm sm:text-base font-bold font-devanagari">
+                    {language === 'mr' ? 'आपला भेट क्रमांक आला आहे!' : 'Your Turn Has Arrived!'}
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissTurnPopup}
+                aria-label="Close popup"
+                className="p-1.5 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-sm font-medium text-slate-800 leading-relaxed font-devanagari">
+                {language === 'mr'
+                  ? 'कृपया मुख्य कार्यकारी अधिकारी (CEO) कार्यालयात तात्काळ प्रवेश करा व आपला टोकन क्रमांक दाखवा.'
+                  : 'Please proceed to the CEO Cabin immediately and present your Appointment ID at the desk.'}
+              </p>
+
+              {/* Live Audio Status + Mute Toggle */}
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs">
+                  {isMuted || !isAlertPlaying ? (
+                    <VolumeX className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  )}
+                  <div>
+                    <span className="font-semibold text-slate-800 block">
+                      {isMuted
+                        ? language === 'mr'
+                          ? 'अलर्ट ध्वनी म्यूट केला आहे'
+                          : 'Alert Sound Muted'
+                        : isAlertPlaying
+                        ? language === 'mr'
+                          ? 'अलर्ट ध्वनी सुरू आहे'
+                          : 'Alert Sound Playing'
+                        : alertNeedsTap
+                        ? language === 'mr'
+                          ? 'ध्वनी सुरू करण्यासाठी Unmute दाबा'
+                          : 'Tap Unmute to Play Sound'
+                        : language === 'mr'
+                        ? 'अलर्ट तयार'
+                        : 'Alert Ready'}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {liveAppointment.estimatedTimeFormatted || ''}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleMuteInPopup}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer flex-shrink-0 ${
+                    isMuted || !isAlertPlaying
+                      ? 'bg-gov-900 hover:bg-gov-800 text-white border-gov-900'
+                      : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-300'
+                  }`}
+                >
+                  {isMuted || !isAlertPlaying ? (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>{language === 'mr' ? 'ध्वनी सुरू (Unmute)' : 'Unmute'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5" />
+                      <span>{language === 'mr' ? 'म्यूट करा (Mute)' : 'Mute'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDismissTurnPopup}
+                className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                {language === 'mr' ? 'ठीक आहे, मी येत आहे (बंद करा)' : 'I Am Coming (Stop & Close)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-4">
-        {/* Post-submit Permission Verification Banner if browser still needs tap/permission */}
-        {(notifPermission !== 'granted' || !soundReady) && (
-          <div className="no-print bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <BellRing className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
-              <div className="text-xs">
-                <p className="font-bold text-slate-900">
-                  {language === 'mr'
-                    ? 'मोबाईल अलर्ट व ध्वनी सक्रिय करा'
-                    : 'Activate Turn Sound & Background Alerts'}
-                </p>
-                <p className="text-slate-600 mt-0.5">
-                  {language === 'mr'
-                    ? 'आपला नंबर आल्यावर अलार्म ध्वनी वाजण्यासाठी खालील बटणावर क्लिक करा.'
-                    : 'Tap below so your device can play the turn alert sound and deliver background notifications.'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleEnableAlertsAfterSubmit}
-              className="px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{language === 'mr' ? 'अलर्ट सुरू करा' : 'Enable Alert Sound'}</span>
-            </button>
-          </div>
-        )}
-
-        {/* Active Turn Alarm Banner when Token #1 */}
-        {isTurnNow && (
-          <div className="no-print bg-emerald-700 text-white rounded-xl p-4 sm:p-5 border border-emerald-600 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-white/15 flex-shrink-0">
-                <BellRing className="w-5 h-5 text-amber-300" />
-              </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-bold font-devanagari">
-                  {language === 'mr'
-                    ? 'आपला भेट क्रमांक आला आहे! कृपया आता सीईओ कार्यालयात यावे.'
-                    : 'Your Turn Has Arrived! Please proceed to the CEO Cabin now.'}
-                </h2>
-                <p className="text-xs text-emerald-100 mt-0.5">
-                  {isAlertPlaying
+        {/* Prominent Audio & Notification Permission Display Card */}
+        <div
+          className={`no-print rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            needsAudioOrNotifSetup
+              ? 'bg-amber-50 border-amber-300'
+              : 'bg-emerald-50/60 border-emerald-200'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <BellRing
+              className={`w-5 h-5 flex-shrink-0 mt-0.5 ${
+                needsAudioOrNotifSetup ? 'text-amber-700' : 'text-emerald-700'
+              }`}
+            />
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-slate-900">
+                {needsAudioOrNotifSetup
+                  ? language === 'mr'
+                    ? 'ऑडिओ व नोटिफिकेशन परवानगी आवश्यक आहे'
+                    : 'Audio & Notification Permission Required'
+                  : language === 'mr'
+                  ? 'ऑडिओ अलर्ट व नोटिफिकेशन सक्रिय आहेत'
+                  : 'Audio Alert & Notifications Active'}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-medium">
+                  {language === 'mr' ? 'ऑडिओ:' : 'Audio:'}{' '}
+                  {soundReady
                     ? language === 'mr'
-                      ? 'अलर्ट ध्वनी सुरू आहे — बंद करण्यासाठी बाजूचे बटण दाबा.'
-                      : 'Alert sound is playing in a loop — tap Acknowledge to silence.'
-                    : alertNeedsTap
-                    ? language === 'mr'
-                      ? 'ध्वनी ऐकण्यासाठी उजवीकडील बटण दाबा.'
-                      : 'Tap Play Alert or Acknowledge below.'
+                      ? 'मंजूर'
+                      : 'Allowed'
                     : language === 'mr'
-                    ? 'कृपया प्रवेशद्वारावर आपला टोकन क्रमांक दाखवा.'
-                    : 'Please present your Appointment ID at the entrance desk.'}
-                </p>
+                    ? 'टॅप करा'
+                    : 'Tap Allow'}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-medium">
+                  {language === 'mr' ? 'नोटिफिकेशन:' : 'Notifications:'}{' '}
+                  {notifPermission === 'granted'
+                    ? language === 'mr'
+                      ? 'मंजूर'
+                      : 'Granted'
+                    : notifPermission === 'unsupported'
+                    ? language === 'mr'
+                      ? 'ब्राउझर ऑडिओ मोड'
+                      : 'In-Tab Audio Mode'
+                    : notifPermission === 'denied'
+                    ? language === 'mr'
+                      ? 'ब्लॉक'
+                      : 'Blocked'
+                    : language === 'mr'
+                    ? 'प्रलंबित'
+                    : 'Pending'}
+                </span>
               </div>
             </div>
-
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {alertNeedsTap && !alertAcknowledged && (
-                <button
-                  type="button"
-                  onClick={() => triggerTurnAlarmAndNotification(liveAppointment)}
-                  className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-gov-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  <span>{language === 'mr' ? 'ध्वनी वाजवा' : 'Play Alert'}</span>
-                </button>
-              )}
-              {isAlertPlaying && (
-                <button
-                  type="button"
-                  onClick={handleStopAndAcknowledge}
-                  className="px-4 py-2 rounded-lg bg-white hover:bg-slate-100 text-emerald-900 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <VolumeX className="w-4 h-4" />
-                  <span>{language === 'mr' ? 'अलर्ट बंद करा' : 'Stop Alert'}</span>
-                </button>
-              )}
-            </div>
           </div>
-        )}
+
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {needsAudioOrNotifSetup && (
+              <button
+                type="button"
+                onClick={handleEnableAlertsAfterSubmit}
+                className="px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>{language === 'mr' ? 'परवानगी द्या' : 'Allow Audio & Alerts'}</span>
+              </button>
+            )}
+            {isTurnNow && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTurnPopupDismissed(false);
+                  setTurnPopupOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                <span>{language === 'mr' ? 'कॉल पॉपअप पहा' : 'Open Turn Alert'}</span>
+              </button>
+            )}
+          </div>
+        </div>
 
         <div className="print-clean bg-white rounded-xl border border-slate-200 shadow-gov overflow-hidden">
           <div className="px-5 sm:px-7 py-5 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

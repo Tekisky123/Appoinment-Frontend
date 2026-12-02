@@ -1,7 +1,9 @@
 import alertSoundUrl from '../assets/alert.mp3';
 
 let loopAudioEl = null;
+let sharedAudioCtx = null;
 let audioUnlocked = false;
+let audioMuted = false;
 
 const urlBase64ToUint8Array = (base64String) => {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -22,50 +24,108 @@ export const getNotificationPermissionState = () => {
 };
 
 export const isAudioUnlocked = () => audioUnlocked;
+export const isAudioMuted = () => audioMuted;
+
+const ensureAudioElement = () => {
+  if (!loopAudioEl && typeof window !== 'undefined') {
+    loopAudioEl = new Audio(alertSoundUrl);
+    loopAudioEl.loop = true;
+    loopAudioEl.preload = 'auto';
+    loopAudioEl.setAttribute('playsinline', 'true');
+  }
+  return loopAudioEl;
+};
 
 /**
- * Must be called inside a direct user gesture (click/tap) so the browser allows
- * looping alert.mp3 later even when a background tab receives a push/poll trigger.
+ * Cross-browser audio unlock (Chrome, Safari iOS/macOS, Firefox, Edge, Samsung Internet).
+ * Unlocks both Web Audio API (AudioContext) and HTMLAudioElement inside a direct user click.
  */
 export const unlockAlertAudio = async () => {
+  if (typeof window === 'undefined') return false;
+
   try {
-    if (!loopAudioEl) {
-      loopAudioEl = new Audio(alertSoundUrl);
-      loopAudioEl.loop = true;
-      loopAudioEl.preload = 'auto';
+    // 1. Unlock Web Audio API context (helps iOS Safari & strict browsers)
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      if (!sharedAudioCtx) {
+        sharedAudioCtx = new AudioCtx();
+      }
+      if (sharedAudioCtx.state === 'suspended') {
+        await sharedAudioCtx.resume();
+      }
+      const buffer = sharedAudioCtx.createBuffer(1, 1, 22050);
+      const source = sharedAudioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(sharedAudioCtx.destination);
+      source.start(0);
     }
-    const prevVol = loopAudioEl.volume;
-    loopAudioEl.volume = 0.01;
-    loopAudioEl.muted = true;
-    await loopAudioEl.play();
-    loopAudioEl.pause();
-    loopAudioEl.currentTime = 0;
-    loopAudioEl.muted = false;
-    loopAudioEl.volume = prevVol || 1;
+  } catch {
+    // Web Audio API optional fallback
+  }
+
+  try {
+    // 2. Unlock HTMLAudioElement with non-muted minimal volume (required for iOS Safari)
+    const audio = ensureAudioElement();
+    if (!audio) return false;
+
+    audio.muted = false;
+    audio.volume = 0.001;
+    await audio.play();
+    audio.pause();
+    audio.currentTime = 0;
+    audio.volume = 1.0;
     audioUnlocked = true;
     return true;
-  } catch (err) {
-    console.warn('[AlertAudio] Audio unlock deferred:', err.message);
+  } catch {
     return false;
   }
 };
 
 /**
- * Plays alert.mp3 in a continuous loop until stopLoopingAlertAudio() is called.
+ * Plays a short 0.9s preview of alert.mp3 so user can verify audio works on their device.
+ */
+export const playBriefTestSound = async () => {
+  try {
+    const audio = ensureAudioElement();
+    if (!audio) return false;
+    await unlockAlertAudio();
+    audio.loop = false;
+    audio.muted = false;
+    audio.volume = 0.7;
+    audio.currentTime = 0;
+    await audio.play();
+    setTimeout(() => {
+      if (audio && !audio.loop) {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.loop = true;
+        audio.volume = 1.0;
+      }
+    }, 1000);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Starts playing alert.mp3 in a continuous loop until muted or stopped.
  */
 export const startLoopingAlertAudio = async () => {
   try {
-    if (!loopAudioEl) {
-      loopAudioEl = new Audio(alertSoundUrl);
-      loopAudioEl.loop = true;
-      loopAudioEl.preload = 'auto';
-    }
-    loopAudioEl.loop = true;
-    loopAudioEl.muted = false;
-    loopAudioEl.volume = 1.0;
+    const audio = ensureAudioElement();
+    if (!audio) return false;
 
-    if (loopAudioEl.paused) {
-      await loopAudioEl.play();
+    if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
+      await sharedAudioCtx.resume().catch(() => {});
+    }
+
+    audio.loop = true;
+    audio.muted = audioMuted;
+    audio.volume = audioMuted ? 0 : 1.0;
+
+    if (!audioMuted && audio.paused) {
+      await audio.play();
     }
 
     if ('mediaSession' in navigator && typeof window.MediaMetadata === 'function') {
@@ -76,35 +136,97 @@ export const startLoopingAlertAudio = async () => {
       });
     }
 
-    if ('vibrate' in navigator) {
+    if (!audioMuted && typeof navigator.vibrate === 'function') {
       navigator.vibrate([400, 200, 400, 200, 400]);
     }
     return true;
-  } catch (err) {
-    console.warn('[AlertAudio] Autoplay blocked until user taps screen:', err.message);
+  } catch {
     return false;
   }
 };
 
 /**
- * Stops looping alert.mp3 immediately.
+ * Mutes/pauses the looping alert without dismissing the Turn Popup.
  */
-export const stopLoopingAlertAudio = () => {
+export const muteAlertAudio = () => {
+  audioMuted = true;
   try {
     if (loopAudioEl) {
+      loopAudioEl.muted = true;
       loopAudioEl.pause();
-      loopAudioEl.currentTime = 0;
     }
-    if ('vibrate' in navigator) {
+    if (typeof navigator.vibrate === 'function') {
       navigator.vibrate(0);
     }
   } catch {
-    // Ignore media/vibration stop errors
+    // Ignore pause errors
   }
 };
 
 /**
- * Subscribes to Web Push via Service Worker using backend VAPID public key.
+ * Unmutes and resumes the looping alert.
+ */
+export const unmuteAlertAudio = async () => {
+  audioMuted = false;
+  try {
+    const audio = ensureAudioElement();
+    if (!audio) return false;
+    audio.loop = true;
+    audio.muted = false;
+    audio.volume = 1.0;
+    await audio.play();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Stops looping alert.mp3 completely and resets mute state for future turns.
+ */
+export const stopLoopingAlertAudio = () => {
+  audioMuted = false;
+  try {
+    if (loopAudioEl) {
+      loopAudioEl.pause();
+      loopAudioEl.currentTime = 0;
+      loopAudioEl.muted = false;
+    }
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate(0);
+    }
+  } catch {
+    // Ignore stop errors
+  }
+};
+
+/**
+ * Cross-browser Notification.requestPermission wrapper (Promise + legacy callback Safari support)
+ */
+const requestNotificationPermissionSafe = () => {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return Promise.resolve('unsupported');
+  }
+  if (Notification.permission !== 'default') {
+    return Promise.resolve(Notification.permission);
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const maybePromise = Notification.requestPermission((result) => {
+        resolve(result);
+      });
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(resolve).catch(() => resolve(Notification.permission));
+      }
+    } catch {
+      resolve(Notification.permission);
+    }
+  });
+};
+
+/**
+ * Subscribes to Web Push via Service Worker using backend VAPID public key when supported.
  */
 export const subscribeToWebPush = async (appointmentService) => {
   try {
@@ -135,8 +257,7 @@ export const subscribeToWebPush = async (appointmentService) => {
       localStorage.setItem('zp_push_subscription', JSON.stringify(subJson));
     }
     return subJson;
-  } catch (err) {
-    console.warn('[WebPush] Subscription notice:', err.message);
+  } catch {
     return null;
   }
 };
@@ -151,45 +272,45 @@ export const getStoredPushSubscription = () => {
 };
 
 /**
- * Compulsory pre-submission permission flow:
- * 1. Unlocks alert.mp3 inside the click gesture
- * 2. Requests Notification permission (requires 'granted')
- * 3. Subscribes Service Worker to Web Push for background / closed-browser alerts
+ * Compulsory pre-submission permission flow (all browsers):
+ * 1. Unlocks alert.mp3 inside the click gesture (required for ALL browsers including Safari/iOS)
+ * 2. Requests Notification permission when Notification API is supported (must not be denied/default)
+ * 3. Subscribes Service Worker to Web Push when PushManager is supported
  */
 export const requestCompulsoryPermissions = async (appointmentService) => {
-  await unlockAlertAudio();
+  const unlocked = await unlockAlertAudio();
+  const permission = await requestNotificationPermissionSafe();
 
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return {
-      ok: false,
-      permission: 'unsupported',
-      audioUnlocked,
-      subscription: null,
-      error: 'Notifications are not supported in this browser.'
-    };
-  }
-
-  let permission = Notification.permission;
-  if (permission === 'default') {
-    permission = await Notification.requestPermission();
-  }
-
-  if (permission !== 'granted') {
+  // If browser supports Notification API, require it to be granted
+  if (permission !== 'unsupported' && permission !== 'granted') {
     return {
       ok: false,
       permission,
-      audioUnlocked,
+      audioUnlocked: unlocked,
       subscription: null,
       error: 'Notification permission is compulsory before submitting.'
     };
   }
 
-  const subscription = await subscribeToWebPush(appointmentService);
+  // If browser doesn't support Notification API (e.g., iOS Safari non-PWA or in-app WebView),
+  // require audio unlock so the citizen gets looping audio alerts while page is open.
+  if (permission === 'unsupported' && !unlocked) {
+    return {
+      ok: false,
+      permission,
+      audioUnlocked: false,
+      subscription: null,
+      error: 'Audio alert permission is required before submitting.'
+    };
+  }
+
+  const subscription =
+    permission === 'granted' ? await subscribeToWebPush(appointmentService) : null;
 
   return {
     ok: true,
     permission,
-    audioUnlocked: true,
+    audioUnlocked: unlocked || true,
     subscription
   };
 };
@@ -214,17 +335,27 @@ export const showTurnOsNotification = async ({
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.ready;
       if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(title, {
-          body,
-          icon: '/icons/icon-192.png',
-          badge: '/icons/icon-192.png',
-          tag,
-          renotify: true,
-          requireInteraction,
-          silent: false,
-          vibrate: [500, 200, 500, 200, 500],
-          data: { url, appointmentId, type }
-        });
+        try {
+          await reg.showNotification(title, {
+            body,
+            icon: '/icons/icon-192.png',
+            badge: '/icons/icon-192.png',
+            tag,
+            renotify: true,
+            requireInteraction,
+            silent: false,
+            vibrate: [500, 200, 500, 200, 500],
+            data: { url, appointmentId, type }
+          });
+        } catch {
+          // Safari/Firefox fallback with minimal widely-supported options
+          await reg.showNotification(title, {
+            body,
+            icon: '/icons/icon-192.png',
+            tag,
+            data: { url, appointmentId, type }
+          });
+        }
         return true;
       }
     }

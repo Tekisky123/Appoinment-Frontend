@@ -30,7 +30,8 @@ import {
   getNotificationPermissionState,
   isAudioUnlocked,
   requestCompulsoryPermissions,
-  getStoredPushSubscription
+  getStoredPushSubscription,
+  playBriefTestSound
 } from '../../utils/alertHelper';
 
 export const AppointmentForm = () => {
@@ -103,8 +104,8 @@ export const AppointmentForm = () => {
               : 'Notifications are blocked. Please enable Notifications in your browser Site Settings to submit.'
             : result.permission === 'unsupported'
             ? language === 'mr'
-              ? 'हा ब्राउझर नोटिफिकेशनला सपोर्ट करत नाही. कृपया Chrome वापरा.'
-              : 'This browser does not support Notifications. Please use Chrome.'
+              ? 'कृपया अलर्ट ध्वनी सुरू करण्यासाठी पुन्हा परवानगी बटणावर टॅप करा.'
+              : 'Please tap Allow Alerts & Sound so audio alerts can play on this browser.'
             : language === 'mr'
             ? 'अर्ज सादर करण्यासाठी नोटिफिकेशन व अलर्ट साउंड परवानगी अनिवार्य आहे.'
             : 'Notification & alert sound permission is compulsory before submitting.';
@@ -162,9 +163,10 @@ export const AppointmentForm = () => {
 
     if (!validate()) return;
 
-    // Compulsory permission check before submitting form
+    // Compulsory permission check before submitting form (works across all browsers)
     let latestSub = pushSub;
-    if (notifPermission !== 'granted' || !soundReady || !latestSub) {
+    const notifOk = notifPermission === 'granted' || notifPermission === 'unsupported';
+    if (!notifOk || !soundReady || (notifPermission === 'granted' && !latestSub)) {
       const granted = await handleEnableCompulsoryAlerts();
       if (!granted) {
         return;
@@ -244,7 +246,8 @@ export const AppointmentForm = () => {
     setErrors({});
   };
 
-  const allPermissionsGranted = notifPermission === 'granted' && soundReady;
+  const allPermissionsGranted =
+    soundReady && (notifPermission === 'granted' || notifPermission === 'unsupported');
 
   if (!officeStatusLoaded) {
     return (
@@ -797,29 +800,40 @@ export const AppointmentForm = () => {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={isRequestingPerm}
-                      onClick={handleEnableCompulsoryAlerts}
-                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer ${
-                        allPermissionsGranted
-                          ? 'bg-emerald-700 text-white'
-                          : 'bg-gov-900 hover:bg-gov-800 text-white'
-                      }`}
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>
-                        {isRequestingPerm
-                          ? '...'
-                          : allPermissionsGranted
-                          ? language === 'mr'
-                            ? 'परवानगी सक्रिय'
-                            : 'Permissions Ready'
-                          : language === 'mr'
-                          ? 'परवानगी द्या (Required)'
-                          : 'Allow Alerts & Sound'}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {soundReady && (
+                        <button
+                          type="button"
+                          onClick={playBriefTestSound}
+                          className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                        >
+                          {language === 'mr' ? 'ध्वनी तपासा' : 'Test Sound'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isRequestingPerm}
+                        onClick={handleEnableCompulsoryAlerts}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                          allPermissionsGranted
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-gov-900 hover:bg-gov-800 text-white'
+                        }`}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>
+                          {isRequestingPerm
+                            ? '...'
+                            : allPermissionsGranted
+                            ? language === 'mr'
+                              ? 'परवानगी सक्रिय'
+                              : 'Permissions Ready'
+                            : language === 'mr'
+                            ? 'परवानगी द्या (Required)'
+                            : 'Allow Audio & Alerts'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -827,6 +841,8 @@ export const AppointmentForm = () => {
                       className={`px-2 py-0.5 rounded border font-medium ${
                         notifPermission === 'granted'
                           ? 'bg-white border-emerald-200 text-emerald-700'
+                          : notifPermission === 'unsupported'
+                          ? 'bg-white border-slate-200 text-slate-600'
                           : 'bg-white border-amber-200 text-amber-800'
                       }`}
                     >
@@ -839,6 +855,10 @@ export const AppointmentForm = () => {
                         ? language === 'mr'
                           ? 'ब्लॉक केलेले'
                           : 'Blocked'
+                        : notifPermission === 'unsupported'
+                        ? language === 'mr'
+                          ? 'फक्त ध्वनी मोड'
+                          : 'Audio-Only Browser'
                         : language === 'mr'
                         ? 'प्रलंबित'
                         : 'Required'}
@@ -851,11 +871,11 @@ export const AppointmentForm = () => {
                           : 'bg-white border-amber-200 text-amber-800'
                       }`}
                     >
-                      {language === 'mr' ? 'अलर्ट ध्वनी:' : 'Alert Sound:'}{' '}
+                      {language === 'mr' ? 'ऑडिओ अलर्ट:' : 'Audio Permission:'}{' '}
                       {soundReady
                         ? language === 'mr'
-                          ? 'तयार'
-                          : 'Ready'
+                          ? 'सक्रिय'
+                          : 'Allowed'
                         : language === 'mr'
                         ? 'प्रलंबित'
                         : 'Tap Allow'}
@@ -869,7 +889,13 @@ export const AppointmentForm = () => {
                       }`}
                     >
                       {language === 'mr' ? 'बॅकग्राउंड पुश:' : 'Background Push:'}{' '}
-                      {pushSub ? (language === 'mr' ? 'सक्रिय' : 'Active') : 'Pending'}
+                      {pushSub
+                        ? language === 'mr'
+                          ? 'सक्रिय'
+                          : 'Active'
+                        : notifPermission === 'unsupported'
+                        ? 'In-Tab Active'
+                        : 'Pending'}
                     </span>
                   </div>
 
