@@ -32,7 +32,7 @@ export const History = () => {
       if (res && res.success && Array.isArray(res.history)) {
         setRecords(res.history);
       }
-    } catch (_) {
+    } catch {
       setRecords(
         contextHistory.filter((item) => {
           if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;

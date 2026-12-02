@@ -102,7 +102,7 @@ self.addEventListener('push', (event) => {
     try {
       const parsed = event.data.json();
       payload = { ...payload, ...parsed };
-    } catch (_) {
+    } catch {
       payload.body = event.data.text() || payload.body;
     }
   }

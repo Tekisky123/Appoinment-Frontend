@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, X, AlertTriangle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -18,12 +18,6 @@ export const ConfirmationModal = ({
 }) => {
   const { t } = useLanguage();
   const [inputValue, setInputValue] = useState('');
-
-  useEffect(() => {
-    if (!isOpen) {
-      setInputValue('');
-    }
-  }, [isOpen]);
 
   if (!isOpen) return null;
 

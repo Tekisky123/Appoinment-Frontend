@@ -6,7 +6,7 @@
 export const TIMEZONE = 'Asia/Kolkata';
 
 // Helper to format Date into 12-hour AM/PM string (Asia/Kolkata IST)
-export function formatTime12h(date, language = 'en') {
+export function formatTime12h(date, _language = 'en') {
   if (!date) return '';
   const d = date instanceof Date ? date : new Date(date);
   if (isNaN(d.getTime())) return '';

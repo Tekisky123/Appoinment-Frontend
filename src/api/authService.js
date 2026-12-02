@@ -26,7 +26,7 @@ export const authService = {
         localStorage.setItem('zp_admin_user', JSON.stringify(res.user));
       }
       return res;
-    } catch (err) {
+    } catch {
       // Fallback to /auth/login if /admin/login is intercepted
       const res = await axiosInstance.post('/auth/login', payload);
       if (res.token) {

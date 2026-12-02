@@ -98,7 +98,9 @@ export const stopLoopingAlertAudio = () => {
     if ('vibrate' in navigator) {
       navigator.vibrate(0);
     }
-  } catch (_) {}
+  } catch {
+    // Ignore media/vibration stop errors
+  }
 };
 
 /**
@@ -143,7 +145,7 @@ export const getStoredPushSubscription = () => {
   try {
     const raw = localStorage.getItem('zp_push_subscription');
     return raw ? JSON.parse(raw) : null;
-  } catch (_) {
+  } catch {
     return null;
   }
 };
@@ -229,7 +231,7 @@ export const showTurnOsNotification = async ({
 
     new Notification(title, { body, icon: '/icons/icon-192.png', tag });
     return true;
-  } catch (_) {
+  } catch {
     return false;
   }
 };

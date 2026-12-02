@@ -4,7 +4,6 @@
  */
 import {
   authService,
-  dashboardService,
   appointmentService,
   historyService,
   officeService,
@@ -20,13 +19,13 @@ export { socket };
 export const fetchPublicOfficeStatus = (officeCode) =>
   officeService.getPublicOfficeStatus(officeCode);
 
-export const fetchAdminOfficeStatus = (token, officeCode) =>
+export const fetchAdminOfficeStatus = (_token, officeCode) =>
   officeService.getAdminOfficeStatus(officeCode);
 
-export const updateOfficeStatusApi = (isOnline, token, officeCode) =>
+export const updateOfficeStatusApi = (isOnline, _token, officeCode) =>
   officeService.updateOfficeStatus(isOnline, officeCode);
 
-export const updateOfficeSettingsApi = (settingsData, token, officeCode) =>
+export const updateOfficeSettingsApi = (settingsData, _token, officeCode) =>
   settingsService.updateOfficeSettings(settingsData, officeCode);
 
 export const submitPublicAppointmentApi = (formData, officeCode) =>
@@ -38,14 +37,14 @@ export const fetchPublicAppointmentStatusApi = (appointmentId, token) =>
 export const adminLoginApi = (username, password) =>
   authService.login(username, password);
 
-export const fetchActiveQueueApi = (token, officeCode) =>
+export const fetchActiveQueueApi = (_token, officeCode) =>
   appointmentService.getActiveAppointments(officeCode);
 
-export const completeAppointmentApi = (appointmentId, remarks, token) =>
+export const completeAppointmentApi = (appointmentId, remarks, _token) =>
   appointmentService.completeAppointment(appointmentId, remarks);
 
-export const rejectAppointmentApi = (appointmentId, reason, remarks, token) =>
+export const rejectAppointmentApi = (appointmentId, reason, remarks, _token) =>
   appointmentService.rejectAppointment(appointmentId, reason, remarks);
 
-export const fetchHistoryApi = (params, token, officeCode) =>
+export const fetchHistoryApi = (params, _token, officeCode) =>
   historyService.getHistory(params, officeCode);

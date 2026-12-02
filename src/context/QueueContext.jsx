@@ -197,7 +197,10 @@ export const QueueProvider = ({ children }) => {
   }, [adminToken, refreshOfficeStatus, refreshAdminData]);
 
   useEffect(() => {
-    loadInitialData();
+    const timer = setTimeout(() => {
+      loadInitialData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadInitialData]);
 
   // Adaptive visibility-aware polling (essential for Vercel Serverless where WebSockets do not persist)

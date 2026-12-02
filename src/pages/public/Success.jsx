@@ -74,7 +74,7 @@ export const Success = () => {
               : prev?.estimatedTimeFormatted || '')
         }));
       }
-    } catch (_) {
+    } catch {
       // Keep current view if transient network error
     } finally {
       setIsFetching(false);
@@ -125,7 +125,9 @@ export const Success = () => {
   useEffect(() => {
     if (!appointmentId) return;
 
-    fetchLatestStatus();
+    const initialTimer = setTimeout(() => {
+      fetchLatestStatus();
+    }, 0);
     socket.emit('subscribe:appointment', { appointmentId });
 
     const handlePositionUpdate = (update) => {
@@ -178,6 +180,7 @@ export const Success = () => {
     }, 5000);
 
     return () => {
+      clearTimeout(initialTimer);
       clearInterval(poll);
       socket.off('appointment:positionUpdated', handlePositionUpdate);
       socket.off('appointment:timeUpdated', handlePositionUpdate);
@@ -192,7 +195,6 @@ export const Success = () => {
   const liveAppointment = fetchedApp;
   const status = liveAppointment?.status || 'ACTIVE';
   const isCompleted = status === 'COMPLETED';
-  const isRejected = status === 'REJECTED';
   const isRescheduled = status === 'RESCHEDULED';
   const isExpired = status === 'EXPIRED';
   const isActive = status === 'ACTIVE';
@@ -202,13 +204,18 @@ export const Success = () => {
   useEffect(() => {
     if (!isActive) {
       stopLoopingAlertAudio();
-      setIsAlertPlaying(false);
-      setAlertNeedsTap(false);
-      return;
+      const resetTimer = setTimeout(() => {
+        setIsAlertPlaying(false);
+        setAlertNeedsTap(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
     }
 
     if (isTurnNow && !alertAcknowledged) {
-      triggerTurnAlarmAndNotification(liveAppointment);
+      const alarmTimer = setTimeout(() => {
+        triggerTurnAlarmAndNotification(liveAppointment);
+      }, 0);
+      return () => clearTimeout(alarmTimer);
     }
   }, [isActive, isTurnNow, alertAcknowledged, liveAppointment, triggerTurnAlarmAndNotification]);
 
@@ -238,7 +245,9 @@ export const Success = () => {
       await navigator.clipboard.writeText(idText);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (_) {}
+    } catch {
+      // Clipboard write unavailable
+    }
   };
 
   if (isFetching) {

@@ -89,7 +89,9 @@ export const Appointments = () => {
         location: '',
         taluka: 'Nanded'
       });
-    } catch (_) {}
+    } catch {
+      // Toast already handled by QueueContext
+    }
   };
 
   const rejectPresets =

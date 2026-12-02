@@ -46,18 +46,21 @@ export const Settings = () => {
   const [isRunningCron, setIsRunningCron] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
 
-  // Keep local form synchronized when backend settings load
+  // Keep local form synchronized when backend settings load (via scheduled microtask to avoid sync setState in effect)
   useEffect(() => {
-    setFormState({
-      appointmentDurationMinutes: officeSettings.appointmentDurationMinutes || slotDuration || 20,
-      openingTime: officeSettings.openingTime || '14:00',
-      closingTime: officeSettings.closingTime || '17:30',
-      maxDailyQueue: officeSettings.maxDailyQueue || 50,
-      helpline: officeSettings.helpline || '02462-234567',
-      autoRolloverEnabled: officeSettings.autoRolloverEnabled ?? true,
-      autoCloseAtClosingTime: officeSettings.autoCloseAtClosingTime ?? false,
-      autoOpenAtOpeningTime: officeSettings.autoOpenAtOpeningTime ?? false
-    });
+    const timer = setTimeout(() => {
+      setFormState({
+        appointmentDurationMinutes: officeSettings.appointmentDurationMinutes || slotDuration || 20,
+        openingTime: officeSettings.openingTime || '14:00',
+        closingTime: officeSettings.closingTime || '17:30',
+        maxDailyQueue: officeSettings.maxDailyQueue || 50,
+        helpline: officeSettings.helpline || '02462-234567',
+        autoRolloverEnabled: officeSettings.autoRolloverEnabled ?? true,
+        autoCloseAtClosingTime: officeSettings.autoCloseAtClosingTime ?? false,
+        autoOpenAtOpeningTime: officeSettings.autoOpenAtOpeningTime ?? false
+      });
+    }, 0);
+    return () => clearTimeout(timer);
   }, [officeSettings, slotDuration]);
 
   const loadCronLogs = useCallback(async () => {
@@ -66,18 +69,33 @@ export const Settings = () => {
       if (res && res.success && Array.isArray(res.logs)) {
         setCronLogs(res.logs);
       }
-    } catch (_) {}
+    } catch {
+      // Ignore transient fetch errors
+    }
   }, [officeCode]);
 
   useEffect(() => {
-    loadCronLogs();
-  }, [loadCronLogs]);
+    let active = true;
+    settingsService
+      .getCronLogs(officeCode, 10)
+      .then((res) => {
+        if (active && res && res.success && Array.isArray(res.logs)) {
+          setCronLogs(res.logs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [officeCode]);
 
   const handleSaveConfig = async (e) => {
     e.preventDefault();
     try {
       await updateSettings(formState);
-    } catch (_) {}
+    } catch {
+      // Toast already shown by context
+    }
   };
 
   const handleRunCronNow = async () => {
