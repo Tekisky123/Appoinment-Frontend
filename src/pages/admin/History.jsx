@@ -7,33 +7,37 @@ import { historyService } from '../../api';
 
 export const History = () => {
   const { history: contextHistory, officeCode } = useQueue();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [records, setRecords] = useState(contextHistory || []);
   const [isLoading, setIsLoading] = useState(false);
 
-  const fetchFilteredHistory = useCallback(async (search, status) => {
+  const fetchFilteredHistory = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await historyService.getHistory(
         {
-          search: search.trim() || undefined,
-          status: status !== 'ALL' ? status : undefined
+          search: searchQuery.trim() || undefined,
+          status: statusFilter !== 'ALL' ? statusFilter : undefined,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          limit: 200
         },
         officeCode
       );
       if (res && res.success && Array.isArray(res.history)) {
         setRecords(res.history);
       }
-    } catch (err) {
-      console.warn('[History] Axios fetch notice (using cache):', err.message);
+    } catch (_) {
       setRecords(
         contextHistory.filter((item) => {
-          if (status !== 'ALL' && item.status !== status) return false;
-          if (search.trim()) {
-            const q = search.toLowerCase().trim();
+          if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+          if (searchQuery.trim()) {
+            const q = searchQuery.toLowerCase().trim();
             return (
               item.applicantName?.toLowerCase().includes(q) ||
               item.mobileNumber?.includes(q) ||
@@ -48,20 +52,14 @@ export const History = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [contextHistory, officeCode]);
+  }, [searchQuery, statusFilter, startDate, endDate, officeCode, contextHistory]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchFilteredHistory(searchQuery, statusFilter);
-    }, 250);
+      fetchFilteredHistory();
+    }, 220);
     return () => clearTimeout(timer);
-  }, [searchQuery, statusFilter, fetchFilteredHistory]);
-
-  useEffect(() => {
-    if (!searchQuery && statusFilter === 'ALL') {
-      setRecords(contextHistory);
-    }
-  }, [contextHistory, searchQuery, statusFilter]);
+  }, [fetchFilteredHistory]);
 
   const handleExportCsv = () => {
     if (records.length === 0) return;
@@ -70,30 +68,26 @@ export const History = () => {
       'Appointment ID',
       'Applicant Name',
       'Mobile Number',
-      'School Name',
-      'Designation',
       'Reason',
       'Location',
       'Original Queue No',
       'Status',
       'Submitted At',
-      'Resolved / Rescheduled At',
-      'Reason / Reschedule Note',
+      'Resolved At',
+      'Remarks / Rejection Reason'
     ];
 
     const rows = records.map((item) => [
       item.id,
-      `"${item.applicantName?.replace(/"/g, '""') || ''}"`,
+      `"${(item.applicantName || '').replace(/"/g, '""')}"`,
       item.mobileNumber,
-      `"${item.schoolName?.replace(/"/g, '""') || ''}"`,
-      `"${item.designation?.replace(/"/g, '""') || ''}"`,
-      `"${item.reason?.replace(/"/g, '""') || ''}"`,
-      `"${item.location?.replace(/"/g, '""') || ''}"`,
+      `"${(item.reason || '').replace(/"/g, '""')}"`,
+      `"${(item.location || '').replace(/"/g, '""')}"`,
       item.originalQueuePosition || '',
       item.status,
       item.submittedAt || '',
-      item.completedAt || item.rescheduledAt || item.rejectedAt || '',
-      `"${(item.rejectionReason || item.rescheduleMessage || item.adminRemarks || '')?.replace(/"/g, '""')}"`,
+      item.completedAt || item.rejectedAt || item.expiredAt || '',
+      `"${(item.rejectionReason || item.adminRemarks || '').replace(/"/g, '""')}"`
     ]);
 
     const csvContent =
@@ -112,34 +106,45 @@ export const History = () => {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Title & Stats Card */}
-      <div className="bg-white p-4 rounded-md border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-gov flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base sm:text-xl font-bold text-slate-900 font-devanagari border-l-4 border-amber-600 pl-2.5">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 font-devanagari">
             {t('historyTitle')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-700 mt-1">
-            पूर्ण, नाकारलेल्या व पुनर्नियोजित सर्व भेटींच्या अधिकृत नोंदी (Audit Trail)
+          <p className="text-xs text-slate-500 mt-0.5">
+            {language === 'mr'
+              ? 'पूर्ण, नाकारलेल्या व मुदत संपलेल्या सर्व भेटींच्या अधिकृत नोंदी'
+              : 'Audit log of all completed, rejected, and expired appointments'}
           </p>
         </div>
 
-        <div className="self-start sm:self-auto bg-slate-100 px-3 py-1.5 rounded border border-slate-300 flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-900 tabular-nums">
-            {isLoading ? 'लोड होत आहे...' : `एकूण ${records.length} नोंदी (Filtered Records)`}
+        <div className="self-start sm:self-auto bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 flex items-center gap-2">
+          {isLoading && (
+            <span className="w-3 h-3 border-2 border-gov-700 border-t-transparent rounded-full animate-spin" />
+          )}
+          <span className="text-xs font-semibold text-slate-700 tabular-nums">
+            {records.length} {language === 'mr' ? 'नोंदी' : 'Records'}
           </span>
         </div>
       </div>
 
+      {/* Filters */}
       <HistoryFilters
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
+        startDate={startDate}
+        setStartDate={setStartDate}
+        endDate={endDate}
+        setEndDate={setEndDate}
         onExportCsv={handleExportCsv}
         totalCount={records.length}
       />
 
+      {/* Table */}
       <HistoryTable records={records} />
     </div>
   );

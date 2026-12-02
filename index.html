@@ -3,51 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>जिल्हा परिषद नांदेड | CEO Digital Queue Management</title>
-    
-    <!-- Meta tags for PWA & Mobile -->
-    <meta name="description" content="Zilla Parishad Nanded CEO Office - Digital Appointment & Real-time FIFO Queue Management System" />
-    <meta name="theme-color" content="#1e293b" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="ZP Queue" />
-    <meta name="application-name" content="ZP Queue" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="format-detection" content="telephone=no" />
+    <title>जिल्हा परिषद नांदेड | CEO Office Appointment Portal</title>
 
-    <!-- Icons -->
+    <meta name="description" content="Zilla Parishad Nanded CEO Office - Digital Appointment & Real-time FIFO Queue Management System" />
+    <meta name="theme-color" content="#0f294a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ZP Nanded Queue" />
+    <meta name="application-name" content="ZP Nanded Queue" />
+    <meta name="mobile-web-app-capable" content="yes" />
+
     <link rel="icon" type="image/svg+xml" href="/zp-logo.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
-    <!-- Fonts: Noto Sans Devanagari & Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-slate-100 text-slate-900 antialiased">
+  <body class="bg-slate-50 text-slate-900 antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>
-      // Service worker registration
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js')
-            .then((registration) => {
-              console.log('SW registered: ', registration);
-              registration.onupdatefound = () => {
-                const installingWorker = registration.installing;
-                if (installingWorker == null) return;
-                installingWorker.onstatechange = () => {
-                  if (installingWorker.state === 'installed') {
-                    if (navigator.serviceWorker.controller) {
-                      window.dispatchEvent(new CustomEvent('swUpdateAvailable', { detail: registration }));
-                    }
-                  }
-                };
-              };
-            })
-            .catch((err) => console.log('SW registration failed: ', err));
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
         });
       }
     </script>

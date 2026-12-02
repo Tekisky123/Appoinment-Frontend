@@ -1,277 +1,279 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 
 const LanguageContext = createContext();
 
 export const translations = {
   mr: {
-    // Header & Titles
     govTitle: 'जिल्हा परिषद नांदेड',
     govSubtitle: 'महाराष्ट्र शासन',
-    ceoOffice: 'मा. मुख्य कार्यकारी अधिकारी कार्यालय',
-    queueSystemTitle: 'डिजिटल टोकन व रांग व्यवस्थापन प्रणाली',
-    
-    // Status
-    acceptingAppointments: 'नोंदणी सुरू आहे (Accepting Appointments)',
-    notAcceptingAppointments: 'सध्या नोंदणी बंद आहे (Not Accepting)',
-    officeOnline: 'सुरू (Online)',
-    officeOffline: 'बंद (Offline)',
-    statusActive: 'रांगेत (Active)',
-    statusCompleted: 'पूर्ण (Completed)',
-    statusRejected: 'नाकारले (Rejected)',
-    
-    // Admin Dashboard
-    adminDashboard: 'प्रशासक डॅशबोर्ड',
-    activeQueueCount: 'सक्रिय रांग (Active Queue)',
+    ceoOffice: 'मुख्य कार्यकारी अधिकारी कार्यालय',
+    queueSystemTitle: 'ई-भेट व रांग व्यवस्थापन प्रणाली',
+
+    acceptingAppointments: 'भेट नोंदणी सुरू आहे',
+    notAcceptingAppointments: 'भेट नोंदणी सध्या बंद आहे',
+    officeOnline: 'सुरू',
+    officeOffline: 'बंद',
+    statusActive: 'रांगेत',
+    statusCompleted: 'पूर्ण',
+    statusRejected: 'नाकारले',
+    statusRescheduled: 'उद्यासाठी पुढे',
+    statusExpired: 'मुदत संपली',
+
+    adminDashboard: 'डॅशबोर्ड',
+    activeQueueCount: 'सक्रिय रांग',
     todaysTotal: 'आजचे एकूण टोकन',
-    completedCount: 'पूर्ण झालेल्या भेटी',
-    rejectedCount: 'नाकारलेले अर्ज',
+    completedCount: 'पूर्ण भेटी',
+    rejectedCount: 'नाकारलेले',
+    expiredCount: 'समाप्त',
     currentlyServing: 'सध्या सुरू असलेली भेट',
-    nextInQueue: 'पुढील टोकन क्रमांक',
+    nextInQueue: 'पुढील अर्जदार',
     noActiveAppointments: 'सध्या रांगेत कोणतीही भेट प्रलंबित नाही.',
     recentActivity: 'अलीकडील घडामोडी',
-    quickQrAccess: 'कार्यालय QR कोड पाहा',
-    
-    // Appointments Queue
-    queuePosition: 'रांग क्रमांक',
+    quickQrAccess: 'नागरिक पोर्टल',
+
+    queuePosition: 'टोकन क्र.',
     queuePositionShort: 'टोकन',
     applicantName: 'अर्जदाराचे नाव',
     mobileNumber: 'मोबाईल क्रमांक',
-    reasonPurpose: 'भेटीचे कारण / विषय',
-    detailedIssue: 'समस्येचे सविस्तर वर्णन',
-    sourceLocation: 'येण्याचे ठिकाण / गाव',
+    reasonPurpose: 'भेटीचा विषय',
+    detailedIssue: 'समस्येचा तपशील',
+    sourceLocation: 'गाव / शहर',
     taluka: 'तालुका',
     estimatedTime: 'अपेक्षित वेळ',
     submissionTime: 'नोंदणी वेळ',
-    actionComplete: 'पूर्ण करा (Complete)',
-    actionReject: 'नाकारणे (Reject)',
+    actionComplete: 'पूर्ण करा',
+    actionReject: 'नाकारा',
+    actionExtend: '+५ मि.',
+    actionReschedule: 'पुढे ढकला',
+    rescheduleModalTitle: 'भेट उद्यासाठी पुनर्नियोजित करा',
+    reschedulePrompt: 'नागरिकांसाठी संदेश (ऐच्छिक):',
+    confirmRescheduleBtn: 'पुनर्नियोजित करा',
     rejectModalTitle: 'भेट नाकारण्याची पुष्टी करा',
-    rejectReasonPrompt: 'भेट नाकारण्याचे कारण नमूद करा (ऐच्छिक):',
-    confirmRejectBtn: 'होय, भेट नाकारा',
-    confirmCompleteTitle: 'भेट पूर्ण झाल्याची नोंद',
-    confirmCompleteMsg: 'आपण ही भेट यशस्वीरित्या पूर्ण झाली म्हणून नोंदवू इच्छिता काय?',
+    rejectReasonPrompt: 'भेट नाकारण्याचे कारण निवडा किंवा लिहा:',
+    confirmRejectBtn: 'भेट नाकारा',
+    confirmCompleteTitle: 'भेट पूर्ण नोंदवा',
+    confirmCompleteMsg: 'ही भेट यशस्वीरित्या पूर्ण झाली म्हणून नोंदवायची का?',
+    completeRemarksPrompt: 'प्रशासकीय शेरा / निर्देश (ऐच्छिक):',
     cancelBtn: 'रद्द करा',
-    confirmBtn: 'खात्री करा',
-    
-    // History
-    historyTitle: 'भेटींचा इतिहास (History)',
-    searchPlaceholder: 'नाव, मोबाईल किंवा टोकन ID शोधा...',
-    filterAll: 'सर्व (All)',
-    filterCompleted: 'पूर्ण (Completed)',
-    filterRejected: 'नाकारलेले (Rejected)',
-    originalQueueNo: 'मूळ रांग क्र.',
-    finalStatus: 'अंतिम स्थिती',
-    completedAt: 'पूर्ण झाल्याची वेळ',
-    rejectedAt: 'नाकारल्याची वेळ',
-    rejectionReason: 'नाकारण्याचे कारण',
+    confirmBtn: 'पुष्टी करा',
+    walkInBtn: 'थेट नोंदणी (Walk-in)',
+
+    historyTitle: 'भेटींचा इतिहास व नोंदी',
+    searchPlaceholder: 'नाव, मोबाईल, ठिकाण किंवा टोकन ID शोधा...',
+    filterAll: 'सर्व',
+    filterCompleted: 'पूर्ण',
+    filterRejected: 'नाकारलेले',
+    filterRescheduled: 'पुनर्नियोजित',
+    filterExpired: 'समाप्त',
+    originalQueueNo: 'मूळ क्र.',
+    finalStatus: 'स्थिती',
+    completedAt: 'पूर्ण वेळ',
+    rejectedAt: 'नाकारलेली वेळ',
+    rejectionReason: 'कारण',
     noHistoryRecords: 'कोणतीही नोंद सापडली नाही.',
     exportCsv: 'CSV डाउनलोड',
-    
-    // Public Form
-    publicFormTitle: 'सीईओ भेट नोंदणी अर्ज',
-    publicFormSubtitle: 'कृपया आपली अचूक माहिती भरा. आपणास थेट टोकन क्रमांक व अपेक्षित वेळ दिली जाईल.',
-    fullNameLabel: 'पूर्ण नाव (Full Name) *',
+
+    publicFormTitle: 'मुख्य कार्यकारी अधिकारी भेट नोंदणी',
+    publicFormSubtitle: 'ऑनलाईन टोकन नोंदणी करा. नोंदणीनंतर तात्काळ रांग क्रमांक व अपेक्षित वेळ प्राप्त होईल.',
+    tabBookToken: 'नवीन भेट नोंदणी',
+    tabTrackToken: 'टोकन स्थिती तपासा',
+    trackPlaceholder: 'टोकन क्रमांक टाका (उदा. ZP-2026-0001)',
+    trackBtn: 'स्थिती तपासा',
+    fullNameLabel: 'पूर्ण नाव *',
     fullNamePlaceholder: 'उदा. राहुल सूर्यकांत पाटील',
-    mobileLabel: 'मोबाईल नंबर (10 अंकी) *',
+    mobileLabel: '१० अंकी मोबाईल क्रमांक *',
     mobilePlaceholder: 'उदा. 98XXXXXXXX',
-    reasonLabel: 'भेटीचा उद्देश / विषय *',
-    reasonPlaceholder: 'उदा. रस्ता दुरुस्ती / पाणी पुरवठा / शाळा हस्तांतरण / प्रशासकीय काम',
-    detailsLabel: 'तक्रार / विषयाचे सविस्तर वर्णन *',
-    detailsPlaceholder: 'आपल्या समस्येचा थोडक्यात तपशील येथे लिहा...',
-    locationLabel: 'आपण कुठून येत आहात? (गाव / शहर) *',
-    locationPlaceholder: 'उदा. लोहा, मु.पो. माळाकोळी',
-    talukaSelectLabel: 'तालुका निवडा *',
-    btnSubmitAppointment: 'टोकन नोंदवा (Submit Appointment)',
-    btnClearForm: 'माहिती पुसा (Clear Form)',
+    reasonLabel: 'भेटीचा विषय / विभाग *',
+    reasonPlaceholder: '-- विषय निवडा --',
+    detailsLabel: 'समस्येचे सविस्तर वर्णन *',
+    detailsPlaceholder: 'आपल्या निवेदनाचा किंवा तक्रारीचा थोडक्यात तपशील लिहा...',
+    locationLabel: 'गाव / शहर *',
+    locationPlaceholder: 'उदा. माळाकोळी',
+    talukaSelectLabel: 'तालुका *',
+    btnSubmitAppointment: 'टोकन नोंदवा',
+    btnClearForm: 'माहिती पुसा',
     submitting: 'नोंदणी होत आहे...',
-    
-    // Validation
-    errNameRequired: 'कृपया आपले पूर्ण नाव प्रविष्ट करा.',
-    errMobileInvalid: 'कृपया वैध 10 अंकी मोबाईल क्रमांक प्रविष्ट करा.',
-    errReasonRequired: 'कृपया भेटीचा उद्देश / कारण लिहा.',
-    errDetailsRequired: 'कृपया समस्येचे थोडक्यात वर्णन प्रविष्ट करा.',
-    errLocationRequired: 'कृपया आपले गाव किंवा ठिकाण नमूद करा.',
-    
-    // Unavailable Screen
-    unavailableTitle: 'सध्या साहेब उपलब्ध नाहीत',
-    unavailableMarathiMsg: 'सध्या साहेब उपलब्ध नाहीत. कृपया नंतर प्रयत्न करा.',
-    unavailableEnglishMsg: 'Sir is currently not available. Please try again later.',
-    unavailableNotice: 'कार्यालयीन बैठकीमुळे अथवा दौऱ्यामुळे सध्या नवीन टोकन नोंदणी तात्पुरती थांबवली आहे.',
-    btnTryAgain: 'पुन्हा तपासा (Try Again)',
-    
-    // Success Screen
-    successTitle: 'नोंदणी यशस्वी झाली!',
-    successMarathiMsg: 'आपली नोंदणी यशस्वीरित्या झाली आहे. कृपया आपल्या वेळेची प्रतीक्षा करा.',
-    successEnglishMsg: 'Your appointment has been registered successfully. Please wait for your turn.',
-    appointmentIdLabel: 'कायमस्वरूपी नोंदणी क्रमांक (Appointment ID)',
-    liveQueuePositionLabel: 'सध्याचा रांग क्रमांक (Live Queue Position)',
-    estimatedTimeRange: 'अपेक्षित भेट वेळ (Estimated Time)',
-    livePositionNotice: 'टीप: आधीच्या नागरिकांच्या भेटी पूर्ण किंवा रद्द झाल्यास आपला रांग क्रमांक आणि अंदाजित वेळ बदलू शकते.',
-    keepPageOpenTip: 'कृपया हे पान उघडे ठेवा. रांग क्रमांक रीअल-टाइममध्ये अद्यतनित होईल.',
-    btnBackHome: 'मुख्य पृष्ठावर जा',
-    
-    // Admin Settings & Navigation
-    settingsTitle: 'कार्यालय सेटिंग्ज व नियंत्रण',
-    officeControls: 'कार्यालय स्थिती नियंत्रण',
-    slotDurationLabel: 'प्रत्येक भेटीचा कालावधी (Slot Duration)',
+
+    errNameRequired: 'कृपया अर्जदाराचे पूर्ण नाव प्रविष्ट करा.',
+    errMobileInvalid: 'कृपया वैध १० अंकी मोबाईल क्रमांक प्रविष्ट करा (6-9 ने सुरू होणारा).',
+    errReasonRequired: 'कृपया भेटीचा विषय निवडा.',
+    errDetailsRequired: 'कृपया समस्येचे सविस्तर वर्णन लिहा.',
+    errLocationRequired: 'कृपया गाव किंवा शहराचे नाव लिहा.',
+
+    unavailableTitle: 'सध्या भेट नोंदणी बंद आहे',
+    unavailableMarathiMsg: 'सध्या मा. मुख्य कार्यकारी अधिकारी उपलब्ध नाहीत. कृपया नंतर प्रयत्न करा.',
+    unavailableEnglishMsg: 'The CEO Office is currently unavailable. Please check back later.',
+    unavailableNotice: 'कार्यालयीन बैठकीमुळे किंवा दौऱ्यामुळे नवीन ऑनलाईन टोकन नोंदणी तात्पुरती थांबवली आहे.',
+    btnTryAgain: 'स्थिती पुन्हा तपासा',
+
+    successTitle: 'भेट टोकन नोंदणी यशस्वी',
+    successMarathiMsg: 'आपली भेट नोंदणी यशस्वीरित्या झाली आहे. कृपया दिलेल्या वेळेत कार्यालयात उपस्थित राहा.',
+    successEnglishMsg: 'Your appointment has been registered. Please report within your estimated slot.',
+    appointmentIdLabel: 'नोंदणी क्रमांक',
+    liveQueuePositionLabel: 'सध्याचा रांग क्रमांक',
+    estimatedTimeRange: 'अपेक्षित वेळ',
+    livePositionNotice: 'आधीच्या भेटी पूर्ण किंवा रद्द झाल्यास आपला रांग क्रमांक व अपेक्षित वेळ आपोआप अद्ययावत होईल.',
+    keepPageOpenTip: 'हे पान दर ५ सेकंदांनी आपोआप अद्ययावत होते.',
+    btnBackHome: 'नवीन नोंदणी करा',
+
+    settingsTitle: 'कार्यालय सेटिंग्ज व वेळापत्रक',
+    officeControls: 'कार्यालय उपलब्धता नियंत्रण',
+    slotDurationLabel: 'प्रत्येक भेटीचा कालावधी',
     minutes: 'मिनिटे',
-    qrCodePrint: 'सार्वजनिक QR कोड (Print & Share)',
-    resetDataBtn: 'डेमो डेटा रीसेट करा',
+    qrCodePrint: 'प्रवेशद्वार QR कोड बोर्ड',
     navDashboard: 'डॅशबोर्ड',
     navQueue: 'सक्रिय रांग',
     navHistory: 'इतिहास',
     navSettings: 'सेटिंग्ज',
-    logoutBtn: 'बाहेर पडा (Logout)',
-    loginTitle: 'सीईओ कार्यालय - प्रशासक लॉगिन',
-    loginSubtitle: 'जिल्हा परिषद नांदेड - डिजिटल रांग प्रणाली',
-    usernameLabel: 'युझरनेम / ईमेल',
+    logoutBtn: 'लॉगआउट',
+    loginTitle: 'प्रशासक प्रवेश',
+    loginSubtitle: 'जिल्हा परिषद नांदेड — ई-भेट प्रणाली',
+    usernameLabel: 'अधिकृत ईमेल किंवा युझरनेम',
     passwordLabel: 'पासवर्ड',
-    loginBtn: 'लॉगिन करा',
-    
-    // Network & PWA
-    networkOffline: 'आपण ऑफलाइन आहात. इंटरनेट कनेक्शन तपासा.',
-    networkOnline: 'इंटरनेट कनेक्शन पूर्ववत झाले.',
-    installPwaBtn: 'अॅप इंस्टॉल करा',
-    pwaInstalled: 'अॅप होम स्क्रीनवर जोडले गेले आहे',
+    loginBtn: 'प्रवेश करा',
+
+    networkOffline: 'इंटरनेट कनेक्शन उपलब्ध नाही.',
+    networkOnline: 'इंटरनेट कनेक्शन पूर्ववत झाले.'
   },
   en: {
-    // Header & Titles
     govTitle: 'Zilla Parishad Nanded',
     govSubtitle: 'Government of Maharashtra',
     ceoOffice: 'Chief Executive Officer Office',
-    queueSystemTitle: 'Digital Token & Queue Management System',
-    
-    // Status
-    acceptingAppointments: 'Accepting Appointments',
-    notAcceptingAppointments: 'Not Accepting Appointments',
+    queueSystemTitle: 'Digital Appointment & Queue System',
+
+    acceptingAppointments: 'Accepting Registrations',
+    notAcceptingAppointments: 'Registrations Paused',
     officeOnline: 'Online',
     officeOffline: 'Offline',
     statusActive: 'Active',
     statusCompleted: 'Completed',
     statusRejected: 'Rejected',
-    
-    // Admin Dashboard
-    adminDashboard: 'Admin Dashboard',
+    statusRescheduled: 'Rescheduled',
+    statusExpired: 'Expired',
+
+    adminDashboard: 'Dashboard',
     activeQueueCount: 'Active Queue',
-    todaysTotal: "Today's Total",
+    todaysTotal: "Today's Issued",
     completedCount: 'Completed',
     rejectedCount: 'Rejected',
+    expiredCount: 'Expired',
     currentlyServing: 'Currently Serving',
     nextInQueue: 'Next in Queue',
-    noActiveAppointments: 'No pending appointments in active queue.',
+    noActiveAppointments: 'No pending appointments in the queue.',
     recentActivity: 'Recent Activity',
-    quickQrAccess: 'View Office QR Code',
-    
-    // Appointments Queue
-    queuePosition: 'Queue Position',
+    quickQrAccess: 'Citizen Portal',
+
+    queuePosition: 'Token',
     queuePositionShort: 'Token',
     applicantName: 'Applicant Name',
     mobileNumber: 'Mobile Number',
-    reasonPurpose: 'Reason / Purpose',
-    detailedIssue: 'Detailed Issue',
-    sourceLocation: 'Source Location',
+    reasonPurpose: 'Subject / Purpose',
+    detailedIssue: 'Issue Details',
+    sourceLocation: 'Village / City',
     taluka: 'Taluka',
-    estimatedTime: 'Estimated Time',
-    submissionTime: 'Submission Time',
-    actionComplete: 'COMPLETE',
-    actionReject: 'REJECT',
-    rejectModalTitle: 'Confirm Appointment Rejection',
-    rejectReasonPrompt: 'Enter optional rejection reason / administrative note:',
+    estimatedTime: 'Estimated Window',
+    submissionTime: 'Registered At',
+    actionComplete: 'Complete',
+    actionReject: 'Reject',
+    actionExtend: '+5m',
+    actionReschedule: 'Reschedule',
+    rescheduleModalTitle: 'Reschedule Appointment',
+    reschedulePrompt: 'Message for citizen (optional):',
+    confirmRescheduleBtn: 'Reschedule',
+    rejectModalTitle: 'Reject Appointment',
+    rejectReasonPrompt: 'Select or enter reason for rejection:',
     confirmRejectBtn: 'Confirm Rejection',
     confirmCompleteTitle: 'Complete Appointment',
-    confirmCompleteMsg: 'Are you sure you want to mark this appointment as Completed?',
+    confirmCompleteMsg: 'Mark this appointment as completed and advance the queue?',
+    completeRemarksPrompt: 'Administrative remarks (optional):',
     cancelBtn: 'Cancel',
     confirmBtn: 'Confirm',
-    
-    // History
-    historyTitle: 'Appointment History',
-    searchPlaceholder: 'Search by Name, Mobile, or Token ID...',
+    walkInBtn: 'Register Walk-in',
+
+    historyTitle: 'Appointment History & Audit Log',
+    searchPlaceholder: 'Search by Name, Mobile, Location or Token ID...',
     filterAll: 'All',
     filterCompleted: 'Completed',
     filterRejected: 'Rejected',
-    originalQueueNo: 'Original Queue #',
-    finalStatus: 'Final Status',
+    filterRescheduled: 'Rescheduled',
+    filterExpired: 'Expired',
+    originalQueueNo: 'Orig. Pos',
+    finalStatus: 'Status',
     completedAt: 'Completed At',
     rejectedAt: 'Rejected At',
-    rejectionReason: 'Rejection Reason',
-    noHistoryRecords: 'No history records found.',
-    exportCsv: 'Export to CSV',
-    
-    // Public Form
+    rejectionReason: 'Reason',
+    noHistoryRecords: 'No matching records found.',
+    exportCsv: 'Export CSV',
+
     publicFormTitle: 'CEO Office Appointment Registration',
-    publicFormSubtitle: 'Please provide accurate details. You will instantly receive a live queue token and estimated time.',
+    publicFormSubtitle: 'Submit your visit request to receive an instant queue token and live estimated meeting window.',
+    tabBookToken: 'Book Appointment',
+    tabTrackToken: 'Track Token',
+    trackPlaceholder: 'Enter Appointment ID (e.g. ZP-2026-0001)',
+    trackBtn: 'Check Status',
     fullNameLabel: 'Full Name *',
     fullNamePlaceholder: 'e.g. Rahul Suryakant Patil',
     mobileLabel: 'Mobile Number (10 digits) *',
     mobilePlaceholder: 'e.g. 98XXXXXXXX',
-    reasonLabel: 'Reason / Purpose of Visit *',
-    reasonPlaceholder: 'e.g. Road Repair / Water Supply / School Transfer / Official Work',
-    detailsLabel: 'Detailed Issue / Problem *',
-    detailsPlaceholder: 'Briefly describe your complaint or request...',
-    locationLabel: 'Where are you coming from? (Village / City) *',
-    locationPlaceholder: 'e.g. Loha, Malakoli',
-    talukaSelectLabel: 'Select Taluka *',
-    btnSubmitAppointment: 'Submit Appointment',
-    btnClearForm: 'Clear Form',
-    submitting: 'Submitting...',
-    
-    // Validation
-    errNameRequired: 'Please enter your full name.',
-    errMobileInvalid: 'Please enter a valid 10-digit mobile number.',
-    errReasonRequired: 'Please enter your reason for visit.',
-    errDetailsRequired: 'Please describe your issue.',
-    errLocationRequired: 'Please enter where you are coming from.',
-    
-    // Unavailable Screen
-    unavailableTitle: 'Sir is Currently Not Available',
-    unavailableMarathiMsg: 'सध्या साहेब उपलब्ध नाहीत. कृपया नंतर प्रयत्न करा.',
-    unavailableEnglishMsg: 'Sir is currently not available. Please try again later.',
-    unavailableNotice: 'Due to an ongoing meeting or official inspection, new token registration is temporarily paused.',
-    btnTryAgain: 'Try Again',
-    
-    // Success Screen
-    successTitle: 'Appointment Registered!',
-    successMarathiMsg: 'आपली नोंदणी यशस्वीरित्या झाली आहे. कृपया आपल्या वेळेची प्रतीक्षा करा.',
-    successEnglishMsg: 'Your appointment has been registered successfully. Please wait for your turn.',
+    reasonLabel: 'Subject / Department *',
+    reasonPlaceholder: '-- Select Subject --',
+    detailsLabel: 'Detailed Description *',
+    detailsPlaceholder: 'Briefly describe your grievance or administrative request...',
+    locationLabel: 'Village / Town *',
+    locationPlaceholder: 'e.g. Malakoli',
+    talukaSelectLabel: 'Taluka *',
+    btnSubmitAppointment: 'Generate Token',
+    btnClearForm: 'Reset',
+    submitting: 'Registering...',
+
+    errNameRequired: 'Please enter the applicant full name.',
+    errMobileInvalid: 'Please enter a valid 10-digit Indian mobile number.',
+    errReasonRequired: 'Please select a subject for the visit.',
+    errDetailsRequired: 'Please provide brief details of the issue.',
+    errLocationRequired: 'Please enter your village or city.',
+
+    unavailableTitle: 'Registrations Temporarily Paused',
+    unavailableMarathiMsg: 'सध्या मा. मुख्य कार्यकारी अधिकारी उपलब्ध नाहीत. कृपया नंतर प्रयत्न करा.',
+    unavailableEnglishMsg: 'The CEO Office is currently not accepting new appointments. Please check back later.',
+    unavailableNotice: 'Due to an official meeting or field inspection, new token registration is temporarily paused.',
+    btnTryAgain: 'Refresh Status',
+
+    successTitle: 'Appointment Registered',
+    successMarathiMsg: 'आपली भेट नोंदणी यशस्वीरित्या झाली आहे. कृपया दिलेल्या वेळेत कार्यालयात उपस्थित राहा.',
+    successEnglishMsg: 'Your appointment has been registered. Please report within your estimated time window.',
     appointmentIdLabel: 'Appointment ID',
-    liveQueuePositionLabel: 'Current Queue Position',
-    estimatedTimeRange: 'Estimated Time',
-    livePositionNotice: 'Notice: Your queue position and estimated time may change when previous appointments are completed or rejected.',
-    keepPageOpenTip: 'Please keep this page open. Your queue position updates dynamically in real-time.',
-    btnBackHome: 'Back to Portal',
-    
-    // Admin Settings & Navigation
-    settingsTitle: 'Office Settings & Controls',
-    officeControls: 'Office Status Control',
-    slotDurationLabel: 'Appointment Slot Duration',
-    minutes: 'Minutes',
-    qrCodePrint: 'Public QR Code (Print & Display)',
-    resetDataBtn: 'Reset Demo Data',
+    liveQueuePositionLabel: 'Live Queue Position',
+    estimatedTimeRange: 'Estimated Window',
+    livePositionNotice: 'Your queue position and estimated time automatically update as preceding appointments are resolved.',
+    keepPageOpenTip: 'Live status refreshes automatically every 5 seconds.',
+    btnBackHome: 'Book Another Token',
+
+    settingsTitle: 'Office Settings & Automation',
+    officeControls: 'Office Availability Control',
+    slotDurationLabel: 'Slot Duration per Visitor',
+    minutes: 'Min',
+    qrCodePrint: 'Entrance QR Code Poster',
     navDashboard: 'Dashboard',
-    navQueue: 'Queue',
+    navQueue: 'Active Queue',
     navHistory: 'History',
     navSettings: 'Settings',
-    logoutBtn: 'Logout',
-    loginTitle: 'CEO Office - Admin Login',
-    loginSubtitle: 'Zilla Parishad Nanded - Digital Queue System',
-    usernameLabel: 'Username / Email',
+    logoutBtn: 'Sign Out',
+    loginTitle: 'Administrative Sign In',
+    loginSubtitle: 'Zilla Parishad Nanded — Queue Management',
+    usernameLabel: 'Official Email or Username',
     passwordLabel: 'Password',
-    loginBtn: 'Login to Dashboard',
-    
-    // Network & PWA
+    loginBtn: 'Sign In',
+
     networkOffline: 'You are currently offline. Check your internet connection.',
-    networkOnline: 'Internet connection restored.',
-    installPwaBtn: 'Install App',
-    pwaInstalled: 'App is installed on your device',
+    networkOnline: 'Internet connection restored.'
   }
 };
 
 export const LanguageProvider = ({ children }) => {
   const [language, setLanguage] = useState(() => {
     const saved = localStorage.getItem('zp_language');
-    if (saved) return saved;
-    // Auto detect: If browser language contains mr, use Marathi
-    const browserLang = navigator.language || navigator.userLanguage || '';
-    return browserLang.toLowerCase().includes('mr') ? 'mr' : 'mr'; // default Marathi for ZP Nanded
+    if (saved === 'mr' || saved === 'en') return saved;
+    return 'mr';
   });
 
   const toggleLanguage = () => {
@@ -288,13 +290,7 @@ export const LanguageProvider = ({ children }) => {
   };
 
   const t = (key) => {
-    if (translations[language] && translations[language][key]) {
-      return translations[language][key];
-    }
-    if (translations['mr'] && translations['mr'][key]) {
-      return translations['mr'][key];
-    }
-    return key;
+    return translations[language]?.[key] ?? translations.mr?.[key] ?? key;
   };
 
   return (

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { AlertCircle, CheckCircle, X, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { AlertCircle, CheckCircle2, X, AlertTriangle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const ConfirmationModal = ({
@@ -12,11 +12,18 @@ export const ConfirmationModal = ({
   showInput = false,
   inputPlaceholder = '',
   inputLabel = '',
+  presets = [],
   onConfirm,
   onCancel,
 }) => {
   const { t } = useLanguage();
   const [inputValue, setInputValue] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) {
+      setInputValue('');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -31,79 +38,102 @@ export const ConfirmationModal = ({
   };
 
   const icons = {
-    warning: <AlertTriangle className="w-6 h-6 text-amber-700" aria-hidden="true" />,
-    danger: <AlertCircle className="w-6 h-6 text-red-700" aria-hidden="true" />,
-    success: <CheckCircle className="w-6 h-6 text-emerald-700" aria-hidden="true" />,
+    warning: <AlertTriangle className="w-5 h-5 text-amber-600" />,
+    danger: <AlertCircle className="w-5 h-5 text-rose-600" />,
+    success: <CheckCircle2 className="w-5 h-5 text-emerald-600" />,
+  };
+
+  const iconBg = {
+    warning: 'bg-amber-50 border-amber-200',
+    danger: 'bg-rose-50 border-rose-200',
+    success: 'bg-emerald-50 border-emerald-200',
   };
 
   const confirmBtnStyles = {
-    warning: 'bg-amber-700 hover:bg-amber-800 text-white',
-    danger: 'bg-red-700 hover:bg-red-800 text-white',
-    success: 'bg-emerald-700 hover:bg-emerald-800 text-white',
+    warning: 'bg-amber-600 hover:bg-amber-700 text-white',
+    danger: 'bg-rose-600 hover:bg-rose-700 text-white',
+    success: 'bg-emerald-600 hover:bg-emerald-700 text-white',
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-modal-title"
-    >
-      <div className="bg-white rounded-md max-w-md w-full p-5 border border-slate-300 shadow-sm">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-200 gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1.5 rounded bg-slate-100 border border-slate-200 flex-shrink-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[2px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl border border-slate-200"
+      >
+        <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className={`p-2 rounded-lg border flex-shrink-0 ${iconBg[type]}`}>
               {icons[type]}
             </div>
-            <h3 id="confirm-modal-title" className="text-base font-bold text-slate-900 leading-tight">
+            <h3 className="text-sm sm:text-base font-semibold text-slate-900 leading-snug">
               {title}
             </h3>
           </div>
           <button
             type="button"
             onClick={handleCancel}
-            aria-label="Close dialog"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+            aria-label="Close"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="py-4">
-          <p className="text-sm text-slate-700 leading-relaxed">{message}</p>
+        <div className="py-4 space-y-3">
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{message}</p>
+
+          {showInput && presets.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setInputValue(preset)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
+                    inputValue === preset
+                      ? 'bg-gov-50 border-gov-300 text-gov-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          )}
 
           {showInput && (
-            <div className="mt-4">
+            <div>
               {inputLabel && (
-                <label htmlFor="confirm-modal-input" className="block text-xs sm:text-sm font-semibold text-slate-800 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   {inputLabel}
                 </label>
               )}
               <textarea
-                id="confirm-modal-input"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={inputPlaceholder}
                 rows={3}
-                className="w-full text-sm p-3 bg-white border border-slate-400 rounded focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none text-slate-900 font-devanagari"
+                className="w-full text-xs sm:text-sm p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none text-slate-800 bg-white"
                 autoFocus
               />
             </div>
           )}
         </div>
 
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 border-t border-slate-200">
+        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
           <button
             type="button"
             onClick={handleCancel}
-            className="sm:flex-1 min-h-[44px] px-4 py-2.5 rounded border border-slate-400 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             {cancelText || t('cancelBtn')}
           </button>
           <button
             type="button"
             onClick={handleConfirm}
-            className={`sm:flex-1 min-h-[44px] px-4 py-2.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
+            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer ${
               confirmBtnStyles[type]
             }`}
           >

@@ -1,160 +1,173 @@
-import React, { useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { Bell, Power, LayoutDashboard, Users, History, Settings, ShieldCheck } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Bell, Power, RefreshCw, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { ZpLogo } from '../common/ZpLogo';
-import { GovTricolorStrip } from '../common/GovHeader';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
-import { NotificationPanel } from './NotificationPanel';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { formatTime12h } from '../../utils/timeUtils';
 
 export const AdminHeader = () => {
-  const { isOnline, logout, activeQueue, unreadNotificationsCount } = useQueue();
-  const { t } = useLanguage();
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const { isOnline, logout, activeQueue, history, refreshAdminData, lastSyncedAt } = useQueue();
+  const { t, language } = useLanguage();
+  const location = useLocation();
 
-  const navLinks = [
-    {
-      to: '/admin/dashboard',
-      label: t('navDashboard'),
-      icon: LayoutDashboard,
-      badge: null,
-    },
-    {
-      to: '/admin/appointments',
-      label: t('navQueue'),
-      icon: Users,
-      badge: activeQueue.length > 0 ? activeQueue.length : null,
-    },
-    {
-      to: '/admin/history',
-      label: t('navHistory'),
-      icon: History,
-      badge: null,
-    },
-    {
-      to: '/admin/settings',
-      label: t('navSettings'),
-      icon: Settings,
-      badge: null,
-    },
-  ];
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const getPageTitle = () => {
+    if (location.pathname.includes('/appointments')) return t('navQueue');
+    if (location.pathname.includes('/history')) return t('navHistory');
+    if (location.pathname.includes('/settings')) return t('navSettings');
+    return t('navDashboard');
+  };
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await refreshAdminData({ silent: true });
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const recentFeed = [
+    ...activeQueue.slice(0, 3).map((item) => ({
+      id: item.id,
+      title: `${item.applicantName}`,
+      subtitle: `Token #${item.queuePosition} • ${item.reason}`,
+      time: item.submittedAt,
+      type: 'ACTIVE'
+    })),
+    ...history.slice(0, 3).map((item) => ({
+      id: item.id,
+      title: `${item.applicantName}`,
+      subtitle: `${item.status} • ${item.id}`,
+      time: item.completedAt || item.rejectedAt || item.expiredAt,
+      type: item.status
+    }))
+  ].slice(0, 5);
 
   return (
-    <header className="sticky top-0 z-40 bg-slate-900 text-white border-b-2 border-amber-600">
-      <GovTricolorStrip />
-      <div className="max-w-7xl mx-auto px-3 sm:px-6">
-        <div className="flex items-center justify-between min-h-[3.75rem] py-1.5 gap-2 sm:gap-4">
-          {/* Left: Official Emblem, Title & Status */}
-          <div className="flex items-center gap-2 min-w-0 flex-shrink-0">
-            <NavLink to="/admin/dashboard" className="flex items-center gap-2 min-w-0">
-              <ZpLogo size={38} className="rounded-full border border-amber-500/60 flex-shrink-0" />
-              <div className="flex flex-col justify-center leading-tight min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs sm:text-sm lg:text-base font-bold text-white font-devanagari whitespace-nowrap">
-                    जिल्हा परिषद नांदेड
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap flex-shrink-0 border ${
-                      isOnline
-                        ? 'bg-emerald-900 text-emerald-200 border-emerald-600'
-                        : 'bg-red-900 text-red-200 border-red-600'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isOnline ? 'bg-emerald-400' : 'bg-red-400'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>{isOnline ? 'सुरू' : 'बंद'}</span>
+    <header className="no-print sticky top-0 z-20 bg-white border-b border-slate-200">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        {/* Left: Mobile Brand or Desktop Page Title */}
+        <div className="flex items-center gap-3 min-w-0">
+          <NavLink to="/admin/dashboard" className="flex lg:hidden items-center gap-2.5 min-w-0">
+            <ZpLogo size={34} className="flex-shrink-0" />
+            <div className="min-w-0 leading-tight">
+              <span className="text-xs sm:text-sm font-bold text-gov-900 font-devanagari block truncate">
+                {t('govTitle')}
+              </span>
+              <span className="text-[11px] text-slate-500 block truncate">{getPageTitle()}</span>
+            </div>
+          </NavLink>
+
+          <div className="hidden lg:flex items-center gap-3">
+            <h1 className="text-base font-bold text-slate-900">{getPageTitle()}</h1>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold border ${
+                isOnline
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-rose-50 text-rose-700 border-rose-200'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-600' : 'bg-rose-600'}`} />
+              {isOnline ? t('officeOnline') : t('officeOffline')}
+            </span>
+          </div>
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {lastSyncedAt && (
+            <span className="hidden md:inline-block text-[11px] text-slate-400 tabular-nums mr-1">
+              {language === 'mr' ? 'अद्ययावत:' : 'Synced:'} {formatTime12h(lastSyncedAt, language)}
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            title="Sync queue data"
+            className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-gov-700' : ''}`} />
+          </button>
+
+          {/* Activity Popover */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setShowNotifications((prev) => !prev)}
+              aria-label="Recent Queue Activity"
+              className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors relative cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              {activeQueue.length > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-amber-500 rounded-full" />
+              )}
+            </button>
+
+            {showNotifications && (
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-slate-200 shadow-lg z-40 overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-800">{t('recentActivity')}</span>
+                  <span className="text-[11px] text-slate-500 tabular-nums">
+                    {activeQueue.length} {t('statusActive')}
                   </span>
                 </div>
-                <p className="text-[11px] font-medium text-amber-300 whitespace-nowrap truncate">
-                  {t('ceoOffice')}
-                </p>
-              </div>
-            </NavLink>
-          </div>
-
-          {/* Center (Desktop / Tablet Nav Links) */}
-          <nav className="hidden md:flex items-center gap-1 flex-shrink-0" aria-label="Main administration navigation">
-            {navLinks.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded text-xs lg:text-sm font-semibold transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-white text-slate-900 font-bold'
-                        : 'text-slate-200 hover:text-white hover:bg-slate-800'
-                    }`
-                  }
-                >
-                  <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
-                  {item.badge !== null && (
-                    <span className="bg-amber-600 text-white text-[11px] font-bold px-1.5 py-0.2 rounded min-w-[20px] text-center tabular-nums">
-                      {item.badge}
-                    </span>
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {recentFeed.length > 0 ? (
+                    recentFeed.map((item) => (
+                      <div key={`${item.type}-${item.id}`} className="px-4 py-2.5 flex items-start gap-2.5">
+                        <div className="mt-0.5 flex-shrink-0">
+                          {item.type === 'COMPLETED' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : item.type === 'REJECTED' || item.type === 'EXPIRED' ? (
+                            <XCircle className="w-4 h-4 text-rose-600" />
+                          ) : (
+                            <Clock className="w-4 h-4 text-gov-700" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-slate-800 truncate">{item.title}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{item.subtitle}</p>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="px-4 py-6 text-center text-xs text-slate-400">
+                      {t('noActiveAppointments')}
+                    </p>
                   )}
-                </NavLink>
-              );
-            })}
-          </nav>
-
-          {/* Right: Language, Notifications, User & Logout */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-            <LanguageSwitcher dark className="flex-shrink-0" />
-
-            {/* Notification Bell with Dropdown */}
-            <div className="relative flex-shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsNotificationsOpen((prev) => !prev)}
-                aria-label="Notifications"
-                aria-expanded={isNotificationsOpen}
-                className="min-w-[40px] min-h-[40px] p-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition-colors relative flex items-center justify-center cursor-pointer"
-              >
-                <Bell className="w-4 h-4" aria-hidden="true" />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-amber-600 text-white font-bold text-[10px] min-w-[18px] h-[18px] px-1 rounded flex items-center justify-center border border-slate-900 tabular-nums">
-                    {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
-                  </span>
-                )}
-              </button>
-
-              <NotificationPanel
-                isOpen={isNotificationsOpen}
-                onClose={() => setIsNotificationsOpen(false)}
-              />
-            </div>
-
-            {/* Desktop User Info */}
-            <div className="hidden xl:flex items-center gap-2 pl-2 border-l border-slate-700 flex-shrink-0">
-              <div className="w-8 h-8 rounded bg-slate-800 border border-slate-600 text-amber-300 flex items-center justify-center">
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                </div>
               </div>
-              <div className="text-left leading-tight">
-                <span className="text-xs font-bold text-white block">CEO Office</span>
-                <span className="text-[11px] text-slate-300">Super Admin</span>
-              </div>
-            </div>
-
-            {/* Logout Button */}
-            <button
-              onClick={logout}
-              type="button"
-              title="Logout"
-              aria-label="Logout"
-              className="min-h-[40px] min-w-[40px] px-2.5 py-1.5 rounded bg-red-800 hover:bg-red-700 border border-red-600 text-white transition-colors flex items-center justify-center gap-1.5 text-xs font-semibold flex-shrink-0 whitespace-nowrap cursor-pointer"
-            >
-              <Power className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('logoutBtn')}</span>
-            </button>
+            )}
           </div>
+
+          <LanguageSwitcher />
+
+          <button
+            onClick={logout}
+            type="button"
+            title={t('logoutBtn')}
+            aria-label={t('logoutBtn')}
+            className="lg:hidden p-2 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
+          >
+            <Power className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </header>

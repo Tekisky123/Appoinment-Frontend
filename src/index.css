@@ -10,46 +10,56 @@
     --sal: env(safe-area-inset-left, 0px);
   }
 
-  html, body {
-    @apply bg-slate-100 text-slate-900 antialiased font-sans;
-    font-size: 16px;
-    line-height: 1.5;
+  html,
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased font-sans;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: none;
     min-height: 100%;
     margin: 0;
     padding: 0;
   }
-
-  /* Accessible high-contrast focus indicator for keyboard & switch navigation */
-  a:focus-visible,
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid #0f172a;
-    outline-offset: 2px;
-  }
 }
 
-/* Safe area utilities */
 .pb-safe {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
 }
+
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* Touch improvements */
-button, a, input, select, textarea {
+button,
+a,
+input,
+select,
+textarea {
   touch-action: manipulation;
 }
 
-/* Custom scrollbars hidden on mobile for clean look */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  .print-clean {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+  }
 }

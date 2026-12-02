@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zp-queue-cache-v1';
+const CACHE_NAME = 'zp-queue-cache-v2';
 const OFFLINE_URL = '/offline.html';
 
 const STATIC_ASSETS = [
@@ -8,13 +8,15 @@ const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/manifest.json',
   '/zp-logo.svg',
-  '/favicon.svg'
+  '/favicon.svg',
+  '/alert.mp3',
+  '/icons/icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
+      return cache.addAll(STATIC_ASSETS).catch(() => {});
     })
   );
   self.skipWaiting();
@@ -22,72 +24,146 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) => {
+        return Promise.all(
+          keys.map((key) => {
+            if (key !== CACHE_NAME) {
+              return caches.delete(key);
+            }
+          })
+        );
+      })
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  if (request.method !== 'GET') return;
 
-  // Never cache POST/PUT/DELETE or dynamic non-GET requests
-  if (request.method !== 'GET') {
-    return;
-  }
-
-  // Do not cache sensitive admin API or private data endpoints if any
   const url = new URL(request.url);
-  if (url.pathname.startsWith('/api/admin') || url.pathname.startsWith('/api/auth')) {
-    return;
-  }
+  if (url.pathname.startsWith('/api/')) return;
 
-  // Handle navigation requests (HTML pages)
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => {
-        return caches.match(request).then((cached) => {
-          return cached || caches.match(OFFLINE_URL);
-        });
+        return caches.match(request).then((cached) => cached || caches.match(OFFLINE_URL));
       })
     );
     return;
   }
 
-  // Handle static assets with stale-while-revalidate / cache-first
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {
-        // Fetch background update for cache
-        fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, networkResponse));
-          }
-        }).catch(() => {});
+        fetch(request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, networkResponse));
+            }
+          })
+          .catch(() => {});
         return cachedResponse;
       }
 
-      return fetch(request).then((networkResponse) => {
-        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
+      return fetch(request)
+        .then((networkResponse) => {
+          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
+            return networkResponse;
+          }
+          const responseToCache = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, responseToCache));
           return networkResponse;
-        }
-        const responseToCache = networkResponse.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(request, responseToCache);
+        })
+        .catch(() => {
+          if (request.destination === 'image') {
+            return caches.match('/zp-logo.svg');
+          }
         });
-        return networkResponse;
-      }).catch(() => {
-        // Fallback for image requests if needed
-        if (request.destination === 'image') {
-          return caches.match('/zp-logo.svg');
+    })
+  );
+});
+
+// Handle Web Push notifications even when Chrome / mobile browser is closed
+self.addEventListener('push', (event) => {
+  let payload = {
+    type: 'YOUR_TURN',
+    title: 'जिल्हा परिषद नांदेड | आपला भेट क्रमांक आला आहे',
+    body: 'कृपया मुख्य कार्यकारी अधिकारी (CEO) कार्यालयात यावे.',
+    url: '/appointment/zp-ceo-nanded',
+    tag: 'zp-turn-alert',
+    requireInteraction: true,
+    vibrate: [500, 200, 500, 200, 500, 200, 500]
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch (_) {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  const options = {
+    body: payload.body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: payload.tag || `zp-alert-${payload.appointmentId || Date.now()}`,
+    renotify: true,
+    requireInteraction: payload.requireInteraction !== false,
+    silent: false,
+    vibrate: payload.vibrate || [500, 200, 500, 200, 500],
+    data: {
+      url: payload.url || '/appointment/zp-ceo-nanded',
+      appointmentId: payload.appointmentId || '',
+      type: payload.type || 'YOUR_TURN'
+    },
+    actions:
+      payload.type === 'YOUR_TURN'
+        ? [{ action: 'open-alert', title: 'Open & Stop Alert' }]
+        : [{ action: 'open', title: 'View Status' }]
+  };
+
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(payload.title, options),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          client.postMessage({
+            type: 'ZP_PUSH_RECEIVED',
+            payload
+          });
         }
-      });
+      })
+    ])
+  );
+});
+
+// Focus or open the appointment pass page when notification is clicked
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || '/appointment/zp-ceo-nanded';
+  const fullTargetUrl = new URL(targetUrl, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.postMessage({
+            type: 'ZP_NOTIFICATION_CLICKED',
+            data: event.notification.data
+          });
+          if (client.url.includes('/appointment/')) {
+            return client.focus();
+          }
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(fullTargetUrl);
+      }
     })
   );
 });

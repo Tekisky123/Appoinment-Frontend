@@ -8,39 +8,35 @@ export const ToastNotification = () => {
   if (!toast) return null;
 
   const icons = {
-    success: <CheckCircle2 className="w-5 h-5 text-emerald-700 flex-shrink-0" aria-hidden="true" />,
-    warning: <AlertTriangle className="w-5 h-5 text-amber-700 flex-shrink-0" aria-hidden="true" />,
-    error: <AlertCircle className="w-5 h-5 text-red-700 flex-shrink-0" aria-hidden="true" />,
-    info: <Info className="w-5 h-5 text-slate-800 flex-shrink-0" aria-hidden="true" />,
+    success: <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />,
+    warning: <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />,
+    error: <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />,
+    info: <Info className="w-4 h-4 text-gov-700 flex-shrink-0" />,
   };
 
   const borders = {
-    success: 'border-slate-300 border-l-4 border-l-emerald-700 bg-white text-slate-900',
-    warning: 'border-slate-300 border-l-4 border-l-amber-600 bg-white text-slate-900',
-    error: 'border-slate-300 border-l-4 border-l-red-700 bg-white text-slate-900',
-    info: 'border-slate-300 border-l-4 border-l-slate-800 bg-white text-slate-900',
+    success: 'border-emerald-200 bg-white text-slate-800',
+    warning: 'border-amber-200 bg-white text-slate-800',
+    error: 'border-rose-200 bg-white text-slate-800',
+    info: 'border-slate-200 bg-white text-slate-800',
   };
 
   return (
-    <div
-      className="fixed top-3 inset-x-0 z-50 flex justify-center px-3 pointer-events-none"
-      role="status"
-      aria-live="polite"
-    >
+    <div className="no-print fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 pointer-events-none">
       <div
-        className={`pointer-events-auto max-w-md w-full flex items-center justify-between gap-3 px-4 py-3 rounded border shadow-sm ${
+        className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-lg ${
           borders[toast.type] || borders.info
         }`}
       >
-        <div className="flex items-center gap-2.5 text-sm font-medium leading-snug">
+        <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium leading-snug">
           {icons[toast.type] || icons.info}
           <span>{toast.message}</span>
         </div>
         <button
-          onClick={closeToast}
           type="button"
+          onClick={closeToast}
           aria-label="Close notification"
-          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+          className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

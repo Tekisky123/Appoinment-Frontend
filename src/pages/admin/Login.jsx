@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, User, ShieldCheck, ArrowRight } from 'lucide-react';
-import { PublicGovHeader } from '../../components/common/GovHeader';
+import { ZpLogo } from '../../components/common/ZpLogo';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { ToastNotification } from '../../components/common/ToastNotification';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -9,14 +10,14 @@ import { useLanguage } from '../../context/LanguageContext';
 export const Login = () => {
   const navigate = useNavigate();
   const { login, adminUser, adminToken } = useQueue();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
-  const [username, setUsername] = useState('ceo@zpnanded.gov.in');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (adminUser && adminToken) {
       navigate('/admin/dashboard', { replace: true });
     }
@@ -25,90 +26,91 @@ export const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
-
     try {
       const success = await login(username, password);
-      setIsLoading(false);
       if (success) {
         navigate('/admin/dashboard');
       }
-    } catch (err) {
+    } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-between pb-safe">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-between antialiased">
       <ToastNotification />
-      <PublicGovHeader />
 
-      {/* Login Box */}
-      <main className="flex-1 flex flex-col items-center justify-center px-3 py-6 sm:p-6">
-        <div className="max-w-md w-full space-y-5">
-          <div className="text-center space-y-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-800 font-devanagari block">
-              महाराष्ट्र शासन | जिल्हा परिषद नांदेड
-            </span>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 font-devanagari">
-              {t('ceoOffice')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-700 font-medium">
-              {t('queueSystemTitle')}
-            </p>
+      {/* Top Bar */}
+      <header className="bg-gov-900 text-white border-b-2 border-amber-500">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <ZpLogo size={36} className="rounded-full bg-white/10 p-0.5" />
+            <div className="leading-tight">
+              <span className="text-sm font-bold text-white font-devanagari block">
+                {t('govTitle')}
+              </span>
+              <span className="text-[11px] text-amber-300 font-medium">{t('ceoOffice')}</span>
+            </div>
           </div>
+          <LanguageSwitcher variant="dark" />
+        </div>
+      </header>
 
-          <div className="bg-white rounded-md border border-slate-300 overflow-hidden">
-            <div className="bg-slate-900 text-white px-5 py-3.5 border-b-2 border-amber-600">
-              <h2 className="text-sm sm:text-base font-bold flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-amber-400" aria-hidden="true" />
-                <span>{t('loginTitle')}</span>
-              </h2>
-              <p className="text-xs text-slate-200 mt-0.5">
-                अधिकृत प्रशासकीय वापरासाठीच (Authorized Administrative Console)
-              </p>
+      {/* Center Card */}
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-md w-full space-y-5">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-gov p-6 sm:p-7 space-y-5">
+            <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
+              <div className="p-2.5 rounded-lg bg-gov-50 border border-gov-200 text-gov-900">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-base sm:text-lg font-bold text-slate-900 font-devanagari">
+                  {t('loginTitle')}
+                </h1>
+                <p className="text-xs text-slate-500">{t('loginSubtitle')}</p>
+              </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label htmlFor="login-username" className="block text-xs sm:text-sm font-bold text-slate-900 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   {t('usernameLabel')}
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    id="login-username"
                     type="text"
                     required
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="ceo@zpnanded.gov.in"
-                    className="w-full min-h-[44px] pl-9 pr-3 py-2.5 text-sm sm:text-base bg-white border border-slate-400 rounded focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none text-slate-900"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none text-slate-900"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="login-password" className="block text-xs sm:text-sm font-bold text-slate-900 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   {t('passwordLabel')}
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    className="w-full min-h-[44px] pl-9 pr-11 py-2.5 text-sm sm:text-base bg-white border border-slate-400 rounded focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none text-slate-900"
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none text-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-900 p-2 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -118,28 +120,36 @@ export const Login = () => {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full min-h-[48px] py-3 px-4 rounded bg-slate-900 hover:bg-slate-800 text-white text-sm sm:text-base font-bold transition-colors flex items-center justify-center gap-2 mt-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>{isLoading ? 'प्रक्रिया सुरू आहे...' : t('loginBtn')}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                <span>{isLoading ? '...' : t('loginBtn')}</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
             </form>
+
+            <div className="pt-3 border-t border-slate-100 text-center text-xs text-slate-400">
+              {language === 'mr' ? 'अधिकृत प्रशासकीय प्रवेश' : 'Authorized Personnel Only'}
+            </div>
           </div>
 
           <div className="text-center">
             <button
               type="button"
               onClick={() => navigate('/appointment/zp-ceo-nanded')}
-              className="text-xs sm:text-sm font-bold text-slate-800 hover:text-slate-950 underline underline-offset-4 cursor-pointer py-2"
+              className="text-xs font-medium text-slate-500 hover:text-gov-900 hover:underline cursor-pointer"
             >
-              नागरिक भेट नोंदणी पोर्टलवर जा (Public Citizen Portal) →
+              {language === 'mr'
+                ? 'नागरिक भेट नोंदणी पोर्टलवर जा →'
+                : 'Go to Public Citizen Portal →'}
             </button>
           </div>
         </div>
       </main>
 
-      <footer className="text-center text-xs text-slate-700 py-4 px-3 border-t border-slate-300 bg-white">
-        राष्ट्रीय सूचना-विज्ञान केंद्र (NIC) व जिल्हा परिषद नांदेड मार्गदर्शक तत्त्वांनुसार
+      <footer className="border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-400">
+        {language === 'mr'
+          ? 'जिल्हा परिषद नांदेड • प्रशासकीय नियंत्रण कक्ष'
+          : 'Zilla Parishad Nanded • Administrative Console'}
       </footer>
     </div>
   );

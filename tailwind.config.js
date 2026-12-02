@@ -8,34 +8,35 @@ export default {
     extend: {
       colors: {
         gov: {
-          50: '#f8fafc',
-          100: '#f1f5f9',
-          200: '#e2e8f0',
-          300: '#cbd5e1',
-          400: '#94a3b8',
-          500: '#64748b',
-          600: '#475569',
-          700: '#334155',
-          800: '#1e293b',
-          900: '#0f172a', // Official Authoritative Charcoal Slate
-          950: '#020617',
+          50: '#f2f6fa',
+          100: '#e2ebf4',
+          200: '#c7d8ea',
+          300: '#9cb9d8',
+          400: '#6b94c2',
+          500: '#4574ab',
+          600: '#2f5a8f',
+          700: '#234775',
+          800: '#19375c',
+          900: '#0f294a',
+          950: '#091a30',
         },
         gold: {
           400: '#fbbf24',
-          500: '#f59e0b',
-          600: '#d97706',
-          700: '#b45309',
+          500: '#d97706',
+          600: '#b45309',
+          700: '#92400e',
         }
       },
       fontFamily: {
-        sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Noto Sans Devanagari"', 'sans-serif'],
-        devanagari: ['"Noto Sans Devanagari"', '"Mukta"', 'sans-serif'],
+        sans: ['"Inter"', '"Noto Sans Devanagari"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        devanagari: ['"Noto Sans Devanagari"', '"Inter"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
-        'gov': '0 1px 2px 0 rgba(15, 23, 42, 0.06)',
-        'gov-lg': '0 2px 6px -1px rgba(15, 23, 42, 0.08)',
+        'gov': '0 1px 3px 0 rgba(15, 41, 74, 0.06), 0 1px 2px -1px rgba(15, 41, 74, 0.04)',
+        'gov-lg': '0 10px 25px -5px rgba(15, 41, 74, 0.08), 0 4px 10px -4px rgba(15, 41, 74, 0.04)',
       }
     },
   },
   plugins: [],
-}
+};

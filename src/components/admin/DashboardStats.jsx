@@ -1,222 +1,257 @@
-import React from 'react';
-import { Users, Clock, CheckCircle2, XCircle, ArrowRight, MapPin } from 'lucide-react';
+import React, { useState } from 'react';
+import { Users, Clock, CheckCircle2, XCircle, ArrowRight, MapPin, Check, X, Phone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { ErrorBoundary } from '../common/ErrorBoundary';
-import { formatTime12h, getAppointmentDisplayTime } from '../../utils/timeUtils';
+import { ConfirmationModal } from '../common/ConfirmationModal';
 
-const DashboardStatsInner = () => {
-  const { activeQueue = [], history = [], dashboardStats, slotDuration = 20, extendAppointmentTime } = useQueue();
-  const { t } = useLanguage();
+export const DashboardStats = () => {
+  const { activeQueue, history, dashboardStats, completeAppointment, rejectAppointment, isActionLoading } = useQueue();
+  const { t, language } = useLanguage();
 
-  const safeQueue = Array.isArray(activeQueue) ? activeQueue.filter(Boolean) : [];
-  const safeHistory = Array.isArray(history) ? history.filter(Boolean) : [];
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [showRejectModal, setShowRejectModal] = useState(false);
 
-  const completedCount = dashboardStats?.completed ?? safeHistory.filter((item) => item.status === 'COMPLETED').length;
-  const rejectedCount = dashboardStats?.rejected ?? safeHistory.filter((item) => item.status === 'REJECTED').length;
-  const totalToday = dashboardStats?.todayTotal || (safeQueue.length + completedCount + rejectedCount);
-  const activeCount = dashboardStats?.activeQueue ?? safeQueue.length;
+  const completedCount = dashboardStats?.completed ?? history.filter((item) => item.status === 'COMPLETED').length;
+  const rejectedCount = dashboardStats?.rejected ?? history.filter((item) => item.status === 'REJECTED').length;
+  const expiredCount = dashboardStats?.expired ?? history.filter((item) => item.status === 'EXPIRED').length;
+  const totalToday = dashboardStats?.todayTotal ?? (activeQueue.length + completedCount + rejectedCount);
+  const activeCount = dashboardStats?.activeQueue ?? activeQueue.length;
 
-  const currentServing = safeQueue.length > 0 ? safeQueue[0] : null;
-  const nextUp = safeQueue.length > 1 ? safeQueue[1] : null;
+  const currentServing = activeQueue.length > 0 ? activeQueue[0] : null;
+  const nextUp = activeQueue.length > 1 ? activeQueue[1] : null;
 
-  const formatSlotTime = (item) => {
-    if (!item) return '';
-    if (item.appointmentTime) return item.appointmentTime;
-    if (item.bookingTime) return item.bookingTime;
-    const raw = item.estimatedTimeFormatted || item.timeSlot || item.estimatedStartTime || '';
-    if (typeof raw !== 'string' || !raw.trim()) {
-      return item.submittedAt || item.createdAt ? formatTime12h(item.submittedAt || item.createdAt) : '';
+  const kpis = [
+    {
+      label: t('activeQueueCount'),
+      value: activeCount,
+      sub: language === 'mr' ? 'प्रलंबित अर्जदार' : 'Waiting in queue',
+      icon: Users,
+      tone: 'text-gov-900',
+      iconBg: 'bg-gov-50 text-gov-800 border-gov-200'
+    },
+    {
+      label: t('todaysTotal'),
+      value: totalToday,
+      sub: language === 'mr' ? 'आजचे एकूण' : 'Issued today',
+      icon: Clock,
+      tone: 'text-slate-900',
+      iconBg: 'bg-slate-100 text-slate-700 border-slate-200'
+    },
+    {
+      label: t('completedCount'),
+      value: completedCount,
+      sub: language === 'mr' ? 'निकाली निघालेल्या' : 'Resolved meetings',
+      icon: CheckCircle2,
+      tone: 'text-emerald-700',
+      iconBg: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    },
+    {
+      label: `${t('rejectedCount')} / ${t('expiredCount')}`,
+      value: rejectedCount + expiredCount,
+      sub: `${rejectedCount} ${t('statusRejected')} • ${expiredCount} ${t('statusExpired')}`,
+      icon: XCircle,
+      tone: 'text-rose-700',
+      iconBg: 'bg-rose-50 text-rose-700 border-rose-200'
     }
+  ];
 
-    try {
-      const parts = raw.split(/[–-]/);
-      return parts && parts[0] ? parts[0].trim() : raw.trim();
-    } catch {
-      return '';
-    }
-  };
-
-  const formatCurrentServingSlot = (item) => {
-    if (!item) return '02:00 PM – 02:20 PM';
-    return getAppointmentDisplayTime(item, slotDuration, true);
-  };
-
-  const nextUpTime = formatSlotTime(nextUp);
+  const rejectPresets =
+    language === 'mr'
+      ? [
+          'विषय ग्रामपंचायत / पंचायत समिती अखत्यारीतील आहे',
+          'अपूर्ण कागदपत्रे',
+          'प्रकरण न्यायप्रविष्ट आहे',
+          'अर्जदार अनुपस्थित'
+        ]
+      : [
+          'Not under ZP jurisdiction',
+          'Incomplete documentation',
+          'Matter sub-judice',
+          'Applicant absent'
+        ];
 
   return (
-    <div className="space-y-4">
-      {/* 4 Key Metric Cards (2x2 on mobile, 1x4 on desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Active Queue */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-slate-800 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
-              {t('activeQueueCount')}
-            </p>
-            <h4 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {activeCount}
-            </h4>
-            <span className="text-[11px] text-emerald-800 font-semibold mt-0.5 block">
-              Live In Waiting
-            </span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-100 border border-slate-200 text-slate-800 flex-shrink-0">
-            <Users className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        {/* Today's Total */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-amber-600 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
-              {t('todaysTotal')}
-            </p>
-            <h4 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {totalToday}
-            </h4>
-            <span className="text-[11px] text-slate-600 font-medium mt-0.5 block">
-              Tokens Issued Today
-            </span>
-          </div>
-          <div className="p-2.5 rounded bg-slate-100 border border-slate-200 text-slate-800 flex-shrink-0">
-            <Clock className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        {/* Completed */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-emerald-700 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
-              {t('completedCount')}
-            </p>
-            <h4 className="text-2xl sm:text-3xl font-bold text-emerald-800 mt-1 tabular-nums">
-              {completedCount}
-            </h4>
-            <span className="text-[11px] text-emerald-800 font-medium mt-0.5 block">
-              Grievances Resolved
-            </span>
-          </div>
-          <div className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 flex-shrink-0">
-            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        {/* Rejected */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-md border border-slate-300 border-t-2 border-t-red-700 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-bold text-slate-700 uppercase tracking-wide truncate">
-              {t('rejectedCount')}
-            </p>
-            <h4 className="text-2xl sm:text-3xl font-bold text-red-800 mt-1 tabular-nums">
-              {rejectedCount}
-            </h4>
-            <span className="text-[11px] text-red-800 font-medium mt-0.5 block">
-              Non-jurisdiction
-            </span>
-          </div>
-          <div className="p-2.5 rounded bg-red-50 border border-red-200 text-red-800 flex-shrink-0">
-            <XCircle className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
+    <div className="space-y-5">
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {kpis.map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              className="bg-white p-4 rounded-xl border border-slate-200 shadow-gov flex items-start justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">
+                  {kpi.label}
+                </p>
+                <p className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-1 ${kpi.tone}`}>
+                  {kpi.value}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1 truncate">{kpi.sub}</p>
+              </div>
+              <div className={`p-2 rounded-lg border flex-shrink-0 ${kpi.iconBg}`}>
+                <Icon className="w-4 h-4" />
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Currently In Office / Serving Spotlight (High-Contrast Official Card) */}
-      <div className="bg-white rounded-md border border-slate-300 overflow-hidden">
-        <div className="bg-slate-900 text-white px-4 py-3 border-b-2 border-amber-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* Currently Serving Spotlight */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-gov overflow-hidden">
+        <div className="px-5 py-3.5 bg-gov-900 text-white flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
-            <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-300">
-              {t('currentlyServing')} (Token #1)
-            </span>
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <h3 className="text-xs sm:text-sm font-semibold uppercase tracking-wider">
+              {t('currentlyServing')}
+            </h3>
           </div>
           <Link
             to="/admin/appointments"
-            className="text-xs font-bold text-white hover:text-amber-300 flex items-center gap-1 transition-colors self-start sm:self-auto underline underline-offset-2"
+            className="text-xs font-medium text-amber-300 hover:text-white inline-flex items-center gap-1 transition-colors"
           >
-            <span>Manage Live Queue</span>
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{language === 'mr' ? 'संपूर्ण रांग पहा' : 'View Full Queue'}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
         {currentServing ? (
-          <div className="p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+          <div className="p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="space-y-1">
-                <span className="inline-block bg-amber-100 text-amber-950 border border-amber-400 text-xs font-bold px-2.5 py-0.5 rounded font-mono">
-                  {currentServing.id || currentServing.appointmentId || 'ZP-TOKEN'}
-                </span>
-                <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight font-devanagari">
-                  {currentServing.applicantName || 'नागरिक'}
-                </h3>
-                {(currentServing.schoolName || currentServing.designation) && (
-                  <p className="text-xs sm:text-sm text-slate-700 font-medium font-devanagari">
-                    {currentServing.schoolName}
-                    {currentServing.schoolName && currentServing.designation ? ' | ' : ''}
-                    {currentServing.designation}
-                  </p>
-                )}
-                <p className="text-xs sm:text-sm text-slate-700 flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-slate-700 flex-shrink-0" aria-hidden="true" />
-                  <span>{currentServing.location || currentServing.sourceLocation || 'Nanded'}</span>
-                </p>
-              </div>
-
-              <div className="bg-slate-50 p-3 rounded border border-slate-300 text-left md:text-right min-w-[210px]">
-                <div className="flex items-center justify-between md:justify-end gap-2 mb-1">
-                  <span className="text-[11px] uppercase font-bold text-slate-700">
-                    Allocated Time Slot
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold font-mono">
+                    #1 • {currentServing.id}
                   </span>
-                  {extendAppointmentTime && currentServing && (
-                    <button
-                      type="button"
-                      onClick={() => extendAppointmentTime(currentServing.id || currentServing.appointmentId, 5)}
-                      className="text-xs font-bold text-slate-900 bg-white hover:bg-slate-200 border border-slate-400 px-2 py-0.5 rounded cursor-pointer transition-colors"
-                      title="वेळ +५ मिनिटे वाढवा (Increase time by 5 min)"
-                    >
-                      +5 Min
-                    </button>
+                  {currentServing.isWalkIn && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium">
+                      Walk-In
+                    </span>
                   )}
                 </div>
-                <span className="text-sm sm:text-base font-bold text-emerald-900 tabular-nums">
-                  {formatCurrentServingSlot(currentServing)}
+                <h4 className="text-lg font-bold text-slate-900 font-devanagari">
+                  {currentServing.applicantName}
+                </h4>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    {currentServing.location}
+                  </span>
+                  <a
+                    href={`tel:${currentServing.mobileNumber}`}
+                    className="inline-flex items-center gap-1 text-gov-700 hover:underline font-mono"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    {currentServing.mobileNumber}
+                  </a>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 px-3.5 py-2.5 rounded-lg border border-slate-200 text-left sm:text-right flex-shrink-0">
+                <span className="text-[11px] font-medium text-slate-500 block">
+                  {t('estimatedTime')}
+                </span>
+                <span className="text-sm font-bold text-gov-900 tabular-nums">
+                  {currentServing.estimatedTimeFormatted || '—'}
                 </span>
               </div>
             </div>
 
-            <div className="bg-slate-50 p-3.5 rounded border border-slate-200 text-xs sm:text-sm text-slate-900">
-              <span className="font-bold text-slate-800">भेटीचा उद्देश / तक्रार: </span>
-              <span className="font-medium">{currentServing.reason || 'प्रशासकीय भेट'}</span>
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs sm:text-sm space-y-1">
+              <p className="font-semibold text-slate-800">{currentServing.reason}</p>
               {(currentServing.details || currentServing.issueDetails) && (
-                <p className="mt-1 text-slate-700 text-xs sm:text-sm leading-relaxed">
-                  "{currentServing.details || currentServing.issueDetails}"
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {currentServing.details || currentServing.issueDetails}
                 </p>
               )}
             </div>
 
-            {nextUp && (
-              <div className="text-xs sm:text-sm text-slate-800 flex flex-col sm:flex-row sm:items-center justify-between pt-3 border-t border-slate-200 gap-1">
-                <span className="font-semibold text-slate-700">{t('nextInQueue')}:</span>
-                <span className="text-slate-900 font-bold">
-                  Token #{nextUp.queuePosition || nextUp.currentQueuePosition || 2} — {nextUp.applicantName || 'नागरिक'}
-                  {nextUpTime ? ` (${nextUpTime})` : ''}
-                </span>
+            {/* Inline Resolution Actions */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isActionLoading}
+                  onClick={() => setShowCompleteModal(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{t('actionComplete')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isActionLoading}
+                  onClick={() => setShowRejectModal(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 disabled:opacity-50 text-rose-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                  <span>{t('actionReject')}</span>
+                </button>
               </div>
-            )}
+
+              {nextUp && (
+                <div className="text-xs text-slate-500">
+                  <span className="font-medium text-slate-400">{t('nextInQueue')}: </span>
+                  <span className="font-semibold text-slate-700">
+                    #2 {nextUp.applicantName}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
-          <div className="py-8 px-4 text-center text-slate-700 text-sm">
-            <p>{t('noActiveAppointments')}</p>
+          <div className="py-10 px-4 text-center text-sm text-slate-500">
+            {t('noActiveAppointments')}
           </div>
         )}
       </div>
+
+      {/* Inline Complete Modal */}
+      <ConfirmationModal
+        isOpen={showCompleteModal}
+        title={t('confirmCompleteTitle')}
+        message={
+          currentServing
+            ? `${currentServing.applicantName} (${currentServing.id}) — ${t('confirmCompleteMsg')}`
+            : ''
+        }
+        confirmText={t('actionComplete')}
+        cancelText={t('cancelBtn')}
+        type="success"
+        showInput={true}
+        inputLabel={t('completeRemarksPrompt')}
+        inputPlaceholder={language === 'mr' ? 'उदा. संबंधित अधिकाऱ्यांना निर्देश दिले.' : 'e.g. Directed BDO to resolve within 7 days.'}
+        onConfirm={async (remarks) => {
+          if (currentServing) {
+            await completeAppointment(currentServing.id, remarks);
+          }
+          setShowCompleteModal(false);
+        }}
+        onCancel={() => setShowCompleteModal(false)}
+      />
+
+      {/* Inline Reject Modal */}
+      <ConfirmationModal
+        isOpen={showRejectModal}
+        title={t('rejectModalTitle')}
+        message={currentServing ? `${currentServing.applicantName} (${currentServing.id})` : ''}
+        confirmText={t('confirmRejectBtn')}
+        cancelText={t('cancelBtn')}
+        type="danger"
+        showInput={true}
+        presets={rejectPresets}
+        inputLabel={t('rejectReasonPrompt')}
+        inputPlaceholder={language === 'mr' ? 'कारण नमूद करा...' : 'Enter rejection reason...'}
+        onConfirm={async (reason) => {
+          if (currentServing) {
+            await rejectAppointment(currentServing.id, reason);
+          }
+          setShowRejectModal(false);
+        }}
+        onCancel={() => setShowRejectModal(false)}
+      />
     </div>
   );
 };
-
-export const DashboardStats = (props) => (
-  <ErrorBoundary>
-    <DashboardStatsInner {...props} />
-  </ErrorBoundary>
-);

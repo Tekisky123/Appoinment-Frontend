@@ -1,654 +1,666 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Clock,
+  AlertCircle,
   ArrowLeft,
   Printer,
-  CalendarClock,
-  XCircle,
-  BellRing,
-  Volume2,
+  Copy,
+  Check,
   RefreshCw,
-  AlertCircle,
-  Timer
+  XCircle,
+  Volume2,
+  VolumeX,
+  BellRing,
+  CalendarClock
 } from 'lucide-react';
-import { PublicGovHeader } from '../../components/common/GovHeader';
+import { ZpLogo } from '../../components/common/ZpLogo';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { ToastNotification } from '../../components/common/ToastNotification';
-import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatDateTime, getAppointmentDisplayTime, parseTimeToMinutes, TIMEZONE } from '../../utils/timeUtils';
+import { formatDateTime } from '../../utils/timeUtils';
 import { socket, appointmentService } from '../../api';
-import { playTurnAlertSound, playTestAlertSound, unlockAudioContext } from '../../utils/alertSound';
-
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
-function getSecondsUntilISTTime(timeStr) {
-  const targetMin = parseTimeToMinutes(timeStr);
-  if (isNaN(targetMin)) return null;
-
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-IN', {
-    timeZone: TIMEZONE,
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-    hour12: false
-  }).formatToParts(now);
-
-  const h = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
-  const m = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-  const s = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10);
-
-  const currentSec = h * 3600 + m * 60 + s;
-  const targetSec = targetMin * 60;
-  return Math.max(0, targetSec - currentSec);
-}
-
-function formatCountdown(totalSeconds) {
-  if (totalSeconds === null || totalSeconds === undefined) return '--:--';
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = totalSeconds % 60;
-  const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
-  return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
-}
+import {
+  getNotificationPermissionState,
+  isAudioUnlocked,
+  requestCompulsoryPermissions,
+  startLoopingAlertAudio,
+  stopLoopingAlertAudio,
+  showTurnOsNotification,
+  subscribeToWebPush
+} from '../../utils/alertHelper';
 
 export const Success = () => {
   const { officeCode } = useParams();
+  const resolvedOffice = officeCode || 'zp-ceo-nanded';
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const { activeQueue, history, slotDuration, showToast } = useQueue();
   const { t, language } = useLanguage();
 
-  const savedLocal = React.useMemo(() => {
-    try {
-      const raw = localStorage.getItem('zp_active_appointment');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }, []);
-
+  const stateAppointment = location.state?.appointment || null;
   const appointmentId =
-    searchParams.get('id') ||
-    location.state?.appointment?.id ||
-    savedLocal?.appointmentId;
+    searchParams.get('id') || stateAppointment?.appointmentId || stateAppointment?.id;
+  const trackingToken = searchParams.get('token') || stateAppointment?.trackingToken || '';
+  const urlTurnAlert = searchParams.get('turnAlert') === '1';
 
-  const trackingToken =
-    searchParams.get('token') ||
-    location.state?.appointment?.trackingToken ||
-    (savedLocal?.appointmentId === appointmentId ? savedLocal?.trackingToken : '');
+  const [fetchedApp, setFetchedApp] = useState(stateAppointment);
+  const [isFetching, setIsFetching] = useState(!stateAppointment && Boolean(appointmentId));
+  const [copied, setCopied] = useState(false);
 
-  const [fetchedApp, setFetchedApp] = useState(null);
-  const [remainingSeconds, setRemainingSeconds] = useState(null);
-  const [lastSyncedAt, setLastSyncedAt] = useState(new Date());
-  const [pushEnabled, setPushEnabled] = useState(
-    typeof Notification !== 'undefined' && Notification.permission === 'granted'
-  );
-  const [soundUnlocked, setSoundUnlocked] = useState(false);
-  const [isSubscribingPush, setIsSubscribingPush] = useState(false);
+  // Alert & Audio State
+  const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionState());
+  const [soundReady, setSoundReady] = useState(() => isAudioUnlocked());
+  const [isAlertPlaying, setIsAlertPlaying] = useState(false);
+  const [alertNeedsTap, setAlertNeedsTap] = useState(false);
+  const [alertAcknowledged, setAlertAcknowledged] = useState(false);
+  const hasSentTurnOsNotifRef = useRef(false);
 
-  const alertedKeysRef = useRef(new Set());
-
-  const liveAppointment =
-    activeQueue.find((item) => item.id === appointmentId || item.appointmentId === appointmentId) ||
-    history.find((item) => item.id === appointmentId || item.appointmentId === appointmentId) ||
-    fetchedApp ||
-    location.state?.appointment ||
-    null;
-
-  const isCompleted = liveAppointment?.status === 'COMPLETED';
-  const isRejected = liveAppointment?.status === 'REJECTED';
-  const isRescheduled = liveAppointment?.status === 'RESCHEDULED';
-  const isActive = !isCompleted && !isRejected && !isRescheduled && !!liveAppointment;
-  const currentPos = liveAppointment?.queuePosition ?? liveAppointment?.currentQueuePosition;
-  const isMyTurnNow = isActive && (currentPos === 1 || remainingSeconds === 0);
-
-  // Trigger Turn Alert Sound + Vibration + Local Notification safely once per turn trigger
-  const triggerLocalTurnAlert = useCallback(
-    async (triggerReason = 'turn') => {
-      if (!appointmentId) return;
-      const key = `${appointmentId}_${triggerReason}`;
-      if (alertedKeysRef.current.has(key)) return;
-      alertedKeysRef.current.add(key);
-
-      await playTurnAlertSound(3);
-      showToast(
-        language === 'mr'
-          ? 'आपला भेट क्रमांक आला आहे! कृपया सीईओ कार्यालयात यावे.'
-          : 'Your turn for appointment has arrived! Please proceed to CEO Office.',
-        'success'
-      );
-
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-            const reg = await navigator.serviceWorker.ready;
-            await reg.showNotification('जिल्हा परिषद नांदेड | आपला भेट क्रमांक आला आहे!', {
-              body: `टोकन ${appointmentId}: कृपया सीईओ कार्यालयात यावे.`,
-              icon: '/icons/icon-192.png',
-              tag: `local-turn-${appointmentId}`,
-              renotify: true,
-              requireInteraction: true,
-              vibrate: [400, 150, 400, 150, 600]
-            });
-          } else {
-            new Notification('आपला भेट क्रमांक आला आहे!', {
-              body: `टोकन ${appointmentId}: कृपया सीईओ कार्यालयात यावे.`
-            });
-          }
-        } catch {
-          // Ignore notification permission fallback errors
-        }
-      }
-    },
-    [appointmentId, language, showToast]
-  );
-
-  // Fetch latest status from backend (used on mount & by 1-minute client sync)
-  const syncStatusFromServer = useCallback(async () => {
+  const fetchLatestStatus = useCallback(async () => {
     if (!appointmentId) return;
     try {
       const res = await appointmentService.getPublicAppointmentStatus(appointmentId, trackingToken);
       if (res && res.success) {
-        setFetchedApp((prev) => ({ ...prev, ...res }));
-        setLastSyncedAt(new Date());
+        setFetchedApp((prev) => ({
+          ...(prev || {}),
+          ...res,
+          id: res.appointmentId || res.id,
+          estimatedTimeFormatted:
+            res.estimatedTimeFormatted ||
+            (res.estimatedStartTime && res.estimatedEndTime
+              ? `${res.estimatedStartTime} – ${res.estimatedEndTime}`
+              : prev?.estimatedTimeFormatted || '')
+        }));
       }
-    } catch {
-      // Keep cached status if temporarily offline
+    } catch (_) {
+      // Keep current view if transient network error
+    } finally {
+      setIsFetching(false);
     }
   }, [appointmentId, trackingToken]);
 
-  // Save active appointment reference & subscribe to Socket.IO + 1-minute automatic sync
+  // Attach Web Push subscription after submission if permission is already granted
+  useEffect(() => {
+    if (!appointmentId) return;
+    if (getNotificationPermissionState() === 'granted') {
+      subscribeToWebPush(appointmentService).then((sub) => {
+        if (sub && sub.endpoint) {
+          appointmentService.subscribePush(appointmentId, sub).catch(() => {});
+        }
+      });
+    }
+  }, [appointmentId]);
+
+  const triggerTurnAlarmAndNotification = useCallback(
+    async (appData) => {
+      if (alertAcknowledged) return;
+      const started = await startLoopingAlertAudio();
+      if (started) {
+        setIsAlertPlaying(true);
+        setAlertNeedsTap(false);
+      } else {
+        setAlertNeedsTap(true);
+      }
+
+      if (!hasSentTurnOsNotifRef.current) {
+        hasSentTurnOsNotifRef.current = true;
+        await showTurnOsNotification({
+          appointmentId: appData?.appointmentId || appointmentId,
+          type: 'YOUR_TURN',
+          title: 'आपला भेट क्रमांक आला आहे! (Your Turn Now)',
+          body: `${appData?.appointmentId || appointmentId} — कृपया मुख्य कार्यकारी अधिकारी (CEO) कार्यालयात यावे.`,
+          url: `/appointment/${resolvedOffice}/success?id=${encodeURIComponent(
+            appData?.appointmentId || appointmentId
+          )}&turnAlert=1`,
+          requireInteraction: true
+        });
+      }
+    },
+    [alertAcknowledged, appointmentId, resolvedOffice]
+  );
+
+  // Listen to Service Worker push messages + Socket.IO + 5s polling
   useEffect(() => {
     if (!appointmentId) return;
 
-    try {
-      localStorage.setItem(
-        'zp_active_appointment',
-        JSON.stringify({
-          appointmentId,
-          trackingToken: trackingToken || '',
-          officeCode: officeCode || 'zp-ceo-nanded',
-          savedAt: Date.now()
-        })
-      );
-    } catch {
-      // Ignore storage error
-    }
-
+    fetchLatestStatus();
     socket.emit('subscribe:appointment', { appointmentId });
 
     const handlePositionUpdate = (update) => {
       if (update && (update.appointmentId === appointmentId || update.id === appointmentId)) {
         setFetchedApp((prev) => ({
-          ...prev,
-          currentQueuePosition: update.queuePosition,
+          ...(prev || {}),
+          ...update,
           queuePosition: update.queuePosition,
-          estimatedStartTime: update.estimatedStartTime,
-          estimatedEndTime: update.estimatedEndTime,
-          estimatedTimeFormatted: update.estimatedTimeFormatted,
-          status: update.status || prev?.status
+          currentQueuePosition: update.queuePosition,
+          estimatedTimeFormatted:
+            update.estimatedTimeFormatted ||
+            (update.estimatedStartTime && update.estimatedEndTime
+              ? `${update.estimatedStartTime} – ${update.estimatedEndTime}`
+              : prev?.estimatedTimeFormatted || '')
         }));
-        setLastSyncedAt(new Date());
       }
     };
 
     const handleYourTurn = (turnData) => {
-      if (turnData && (turnData.appointmentId === appointmentId || turnData.id === appointmentId)) {
-        setFetchedApp((prev) => ({
-          ...prev,
-          currentQueuePosition: 1,
-          queuePosition: 1,
-          estimatedStartTime: turnData.estimatedStartTime || prev?.estimatedStartTime,
-          estimatedEndTime: turnData.estimatedEndTime || prev?.estimatedEndTime
-        }));
-        triggerLocalTurnAlert('socket_your_turn');
+      if (turnData && turnData.appointmentId === appointmentId) {
+        triggerTurnAlarmAndNotification(turnData);
       }
     };
 
-    const handleRescheduled = (update) => {
-      if (update && (update.appointmentId === appointmentId || update.id === appointmentId)) {
-        setFetchedApp((prev) => ({
-          ...prev,
-          status: 'RESCHEDULED',
-          rescheduledToDate: update.rescheduledToDate,
-          rescheduleMessage: update.rescheduleMessage,
-          queuePosition: null,
-          currentQueuePosition: null
-        }));
-        setLastSyncedAt(new Date());
+    const handleSwMessage = (event) => {
+      if (event.data?.type === 'ZP_PUSH_RECEIVED') {
+        const payload = event.data.payload;
+        if (payload?.appointmentId === appointmentId) {
+          fetchLatestStatus();
+          if (payload.type === 'YOUR_TURN') {
+            triggerTurnAlarmAndNotification(payload);
+          }
+        }
+      } else if (event.data?.type === 'ZP_NOTIFICATION_CLICKED') {
+        fetchLatestStatus();
       }
     };
 
     socket.on('appointment:positionUpdated', handlePositionUpdate);
     socket.on('appointment:timeUpdated', handlePositionUpdate);
     socket.on('appointment:yourTurn', handleYourTurn);
-    socket.on('appointment:rescheduled', handleRescheduled);
 
-    // Initial sync
-    syncStatusFromServer();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
 
-    // 1-Minute Client Sync Cron: keeps token queue number & countdown synchronized every 60s
-    const oneMinuteSyncTimer = setInterval(() => {
-      syncStatusFromServer();
-    }, 60000);
+    const poll = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchLatestStatus();
+    }, 5000);
 
     return () => {
-      clearInterval(oneMinuteSyncTimer);
+      clearInterval(poll);
       socket.off('appointment:positionUpdated', handlePositionUpdate);
       socket.off('appointment:timeUpdated', handlePositionUpdate);
       socket.off('appointment:yourTurn', handleYourTurn);
-      socket.off('appointment:rescheduled', handleRescheduled);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+      stopLoopingAlertAudio();
     };
-  }, [appointmentId, officeCode, syncStatusFromServer, triggerLocalTurnAlert]);
+  }, [appointmentId, fetchLatestStatus, triggerTurnAlarmAndNotification]);
 
-  // Real-time 1-second countdown timer toward scheduled start time
+  const liveAppointment = fetchedApp;
+  const status = liveAppointment?.status || 'ACTIVE';
+  const isCompleted = status === 'COMPLETED';
+  const isRejected = status === 'REJECTED';
+  const isRescheduled = status === 'RESCHEDULED';
+  const isExpired = status === 'EXPIRED';
+  const isActive = status === 'ACTIVE';
+  const isTurnNow = isActive && (liveAppointment?.queuePosition === 1 || urlTurnAlert);
+
+  // Start looping alert.mp3 when Token #1 is active; stop immediately when appointment ends
   useEffect(() => {
-    if (!isActive || !liveAppointment?.estimatedStartTime) {
-      setRemainingSeconds(null);
+    if (!isActive) {
+      stopLoopingAlertAudio();
+      setIsAlertPlaying(false);
+      setAlertNeedsTap(false);
       return;
     }
 
-    const updateTimer = () => {
-      const secs = getSecondsUntilISTTime(liveAppointment.estimatedStartTime);
-      setRemainingSeconds(secs);
-      if (secs === 0) {
-        triggerLocalTurnAlert('timer_reached');
-      }
-    };
-
-    updateTimer();
-    const secInterval = setInterval(updateTimer, 1000);
-    return () => clearInterval(secInterval);
-  }, [isActive, liveAppointment?.estimatedStartTime, triggerLocalTurnAlert]);
-
-  // Trigger alert when position transitions to #1
-  useEffect(() => {
-    if (isActive && currentPos === 1) {
-      triggerLocalTurnAlert('position_one');
+    if (isTurnNow && !alertAcknowledged) {
+      triggerTurnAlarmAndNotification(liveAppointment);
     }
-  }, [isActive, currentPos, triggerLocalTurnAlert]);
+  }, [isActive, isTurnNow, alertAcknowledged, liveAppointment, triggerTurnAlarmAndNotification]);
 
-  // Enable Web Push + Unlock Audio Chime
-  const handleEnableAlerts = async () => {
-    setIsSubscribingPush(true);
-    try {
-      await unlockAudioContext();
-      setSoundUnlocked(true);
-      await playTestAlertSound();
-
-      if (typeof Notification !== 'undefined') {
-        const permission = await Notification.requestPermission();
-        if (permission === 'granted') {
-          setPushEnabled(true);
-
-          if ('serviceWorker' in navigator && 'PushManager' in window && appointmentId) {
-            const registration = await navigator.serviceWorker.ready;
-            const vapidRes = await appointmentService.getVapidPublicKey();
-
-            if (vapidRes && vapidRes.publicKey) {
-              let subscription = await registration.pushManager.getSubscription();
-              if (!subscription) {
-                subscription = await registration.pushManager.subscribe({
-                  userVisibleOnly: true,
-                  applicationServerKey: urlBase64ToUint8Array(vapidRes.publicKey)
-                });
-              }
-
-              await appointmentService.subscribePushNotifications(appointmentId, subscription.toJSON());
-            }
-          }
-          showToast('मोबाईल अलर्ट व आवाज यशस्वीरित्या सुरू झाले!', 'success');
-        } else {
-          showToast('आवाज सुरू झाला आहे, परंतु लॉक-स्क्रीन सूचनांसाठी कृपया Notification परवानगी द्या.', 'warning');
-        }
-      }
-    } catch (err) {
-      showToast('आवाज सुरू झाला आहे. सूचना परवानगी तपासा.', 'info');
-    } finally {
-      setIsSubscribingPush(false);
+  const handleEnableAlertsAfterSubmit = async () => {
+    const result = await requestCompulsoryPermissions(appointmentService);
+    setNotifPermission(result.permission);
+    setSoundReady(Boolean(result.audioUnlocked));
+    if (result.subscription && appointmentId) {
+      await appointmentService.subscribePush(appointmentId, result.subscription).catch(() => {});
+    }
+    if (isTurnNow && !alertAcknowledged && result.ok) {
+      await triggerTurnAlarmAndNotification(liveAppointment);
     }
   };
 
-  if (!liveAppointment) {
+  const handleStopAndAcknowledge = () => {
+    stopLoopingAlertAudio();
+    setIsAlertPlaying(false);
+    setAlertNeedsTap(false);
+    setAlertAcknowledged(true);
+  };
+
+  const handleCopyId = async () => {
+    const idText = liveAppointment?.appointmentId || liveAppointment?.id;
+    if (!idText) return;
+    try {
+      await navigator.clipboard.writeText(idText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (_) {}
+  };
+
+  if (isFetching) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col justify-between">
-        <PublicGovHeader />
-        <main className="flex-1 flex items-center justify-center p-4">
-          <div className="bg-white p-6 rounded-md border border-slate-300 text-center space-y-4 max-w-sm w-full">
-            <p className="text-base font-bold text-slate-900 font-devanagari">नोंदणी तपशील सापडले नाहीत.</p>
-            <button
-              type="button"
-              onClick={() => navigate(`/appointment/${officeCode || 'zp-ceo-nanded'}`)}
-              className="w-full min-h-[48px] py-3 bg-slate-900 hover:bg-slate-800 text-white rounded text-sm font-bold cursor-pointer"
-            >
-              नवीन टोकन नोंदणी करा
-            </button>
-          </div>
-        </main>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-sm w-full text-center space-y-3 shadow-gov">
+          <div className="w-7 h-7 border-2 border-gov-900 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-slate-600">
+            {language === 'mr' ? 'टोकन तपशील लोड होत आहेत...' : 'Loading appointment status...'}
+          </p>
+        </div>
       </div>
     );
   }
 
+  if (!liveAppointment) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white p-6 rounded-xl border border-slate-200 text-center space-y-4 max-w-sm w-full shadow-gov">
+          <AlertCircle className="w-10 h-10 text-slate-400 mx-auto" />
+          <p className="text-sm font-semibold text-slate-700">
+            {language === 'mr' ? 'नोंदणी तपशील सापडले नाहीत.' : 'Appointment details not found.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(`/appointment/${resolvedOffice}`)}
+            className="w-full py-2.5 bg-gov-900 text-white rounded-lg text-sm font-semibold cursor-pointer"
+          >
+            {t('btnBackHome')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const displayId = liveAppointment.appointmentId || liveAppointment.id;
+
+  // DEDICATED TERMINAL / COMPLETED SCREEN (Never displays active queue token number!)
+  if (!isActive) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-between pb-safe">
+        <div>
+          <ToastNotification />
+          <header className="no-print bg-gov-900 text-white border-b-2 border-amber-500">
+            <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <ZpLogo size={38} className="rounded-full bg-white/10 p-0.5" />
+                <div className="leading-tight">
+                  <span className="text-sm font-bold text-white font-devanagari block">
+                    {t('govTitle')}
+                  </span>
+                  <span className="text-xs text-amber-300 font-medium">{t('ceoOffice')}</span>
+                </div>
+              </div>
+              <LanguageSwitcher variant="dark" />
+            </div>
+          </header>
+        </div>
+
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="max-w-lg w-full bg-white rounded-xl border border-slate-200 shadow-gov overflow-hidden">
+            <div
+              className={`px-6 py-6 text-center space-y-3 border-b ${
+                isCompleted
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : isRescheduled
+                  ? 'bg-amber-50/70 border-amber-200'
+                  : isExpired
+                  ? 'bg-slate-100 border-slate-200'
+                  : 'bg-rose-50/70 border-rose-200'
+              }`}
+            >
+              <div
+                className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto border ${
+                  isCompleted
+                    ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
+                    : isRescheduled
+                    ? 'bg-amber-100 border-amber-200 text-amber-800'
+                    : isExpired
+                    ? 'bg-slate-200 border-slate-300 text-slate-700'
+                    : 'bg-rose-100 border-rose-200 text-rose-700'
+                }`}
+              >
+                {isCompleted ? (
+                  <CheckCircle2 className="w-7 h-7" />
+                ) : isRescheduled ? (
+                  <CalendarClock className="w-7 h-7" />
+                ) : isExpired ? (
+                  <Clock className="w-7 h-7" />
+                ) : (
+                  <XCircle className="w-7 h-7" />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <span className="inline-block font-mono text-xs font-semibold px-2.5 py-0.5 rounded bg-white border border-slate-300 text-slate-700">
+                  {displayId}
+                </span>
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 font-devanagari pt-1">
+                  {isCompleted
+                    ? language === 'mr'
+                      ? 'भेट पूर्ण झाली आहे'
+                      : 'Appointment Completed'
+                    : isRescheduled
+                    ? language === 'mr'
+                      ? 'भेट उद्यासाठी पुनर्नियोजित केली आहे'
+                      : 'Appointment Rescheduled'
+                    : isExpired
+                    ? language === 'mr'
+                      ? 'भेटीची वेळ / दिवस समाप्त झाला'
+                      : 'Appointment Session Ended'
+                    : language === 'mr'
+                    ? 'भेट विनंती नाकारण्यात आली'
+                    : 'Appointment Rejected'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {isCompleted
+                    ? language === 'mr'
+                      ? 'आपली मुख्य कार्यकारी अधिकारी कार्यालयातील भेट यशस्वीरित्या पूर्ण झाली आहे. धन्यवाद.'
+                      : 'Your meeting with the CEO Office has been marked as completed. Thank you for visiting.'
+                    : isRescheduled
+                    ? `${liveAppointment.rescheduledToDate ? `${liveAppointment.rescheduledToDate} • ` : ''}${
+                        liveAppointment.rescheduleMessage || ''
+                      }`
+                    : liveAppointment.rejectionReason ||
+                      (language === 'mr'
+                        ? 'सदर भेट सत्र समाप्त झाले आहे.'
+                        : 'This appointment session has ended.')}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs sm:text-sm">
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500">{t('applicantName')}</span>
+                  <span className="font-semibold text-slate-900 text-right font-devanagari">
+                    {liveAppointment.applicantName}
+                  </span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500">{t('reasonPurpose')}</span>
+                  <span className="font-medium text-slate-800 text-right">{liveAppointment.reason}</span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500">{t('finalStatus')}</span>
+                  <span className="font-semibold text-slate-900">{status}</span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500">
+                    {language === 'mr' ? 'निर्णय वेळ' : 'Resolved At'}
+                  </span>
+                  <span className="font-medium text-slate-800 tabular-nums text-right">
+                    {formatDateTime(
+                      liveAppointment.completedAt ||
+                        liveAppointment.rejectedAt ||
+                        liveAppointment.rescheduledAt ||
+                        liveAppointment.expiredAt,
+                      language
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/appointment/${resolvedOffice}`)}
+                className="w-full py-2.5 px-4 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>{t('btnBackHome')}</span>
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <footer className="no-print border-t border-slate-200 bg-white py-3.5 px-4 text-center text-xs text-slate-500">
+          {language === 'mr'
+            ? 'जिल्हा परिषद नांदेड • अधिकृत ई-भेट प्रणाली'
+            : 'Zilla Parishad Nanded • Official Digital Appointment System'}
+        </footer>
+      </div>
+    );
+  }
+
+  // ACTIVE QUEUE PASS SCREEN
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-between pb-safe">
-      <ToastNotification />
-      <PublicGovHeader />
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-between pb-safe">
+      <div>
+        <ToastNotification />
 
-      {/* Center Official Token Receipt */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-3 py-4 sm:p-6">
-        <div className="bg-white rounded-md border border-slate-300 overflow-hidden">
-          {/* Status Header Banner */}
-          {isRescheduled ? (
-            <div className="p-4 sm:p-6 bg-amber-50 border-b-2 border-amber-500 text-center space-y-3" role="status" aria-live="polite">
-              <div className="inline-flex items-center gap-2 bg-white border border-amber-400 text-amber-900 text-xs font-bold px-3 py-1 rounded uppercase tracking-wide">
-                <CalendarClock className="w-4 h-4 text-amber-800" aria-hidden="true" />
-                <span>भेट उद्यासाठी पुनर्नियोजित (Appointment Rescheduled)</span>
-              </div>
-
-              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 font-devanagari">
-                आज आपली भेट होऊ शकली नाही
-              </h1>
-
-              <div className="max-w-xl mx-auto bg-white p-4 rounded border border-amber-300 space-y-2 text-left">
-                <p className="text-sm sm:text-base font-bold text-slate-900 font-devanagari leading-relaxed">
-                  "आज आपली भेट होऊ शकली नाही. कृपया उद्या भेटण्यासाठी यावे. धन्यवाद."
-                </p>
-                <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                  "Your appointment could not be completed today. Kindly visit tomorrow. Thank you."
-                </p>
-
-                <div className="mt-2 pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-                  <span className="font-bold text-slate-800">पुढील भेटीची तारीख (New Visit Date):</span>
-                  <span className="font-bold text-amber-900 bg-amber-50 px-2.5 py-1 rounded border border-amber-300 font-mono">
-                    {liveAppointment.rescheduledToDate || 'उद्या (Tomorrow)'}
-                  </span>
-                </div>
-
-                {liveAppointment.rescheduleMessage && (
-                  <div className="pt-2 border-t border-slate-200 text-xs sm:text-sm text-slate-800">
-                    <span className="font-bold">कार्यालयाचा निरोप: </span>
-                    <span>"{liveAppointment.rescheduleMessage}"</span>
-                  </div>
-                )}
+        <header className="no-print bg-gov-900 text-white border-b-2 border-amber-500">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <ZpLogo size={38} className="rounded-full bg-white/10 p-0.5" />
+              <div className="leading-tight">
+                <span className="text-sm font-bold text-white font-devanagari block">
+                  {t('govTitle')}
+                </span>
+                <span className="text-xs text-amber-300 font-medium">{t('ceoOffice')}</span>
               </div>
             </div>
-          ) : isCompleted ? (
-            <div className="p-4 sm:p-6 bg-emerald-50 border-b-2 border-emerald-700 text-center space-y-2" role="status" aria-live="polite">
-              <div className="inline-flex items-center gap-1.5 bg-white border border-emerald-400 text-emerald-900 text-xs font-bold px-3 py-1 rounded">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                <span>भेट पूर्ण झाली (Appointment Completed)</span>
-              </div>
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900 font-devanagari">
-                आपली भेट यशस्वीरित्या पूर्ण झाली आहे.
-              </h1>
-            </div>
-          ) : isRejected ? (
-            <div className="p-4 sm:p-6 bg-red-50 border-b-2 border-red-700 text-center space-y-2" role="status" aria-live="polite">
-              <div className="inline-flex items-center gap-1.5 bg-white border border-red-400 text-red-900 text-xs font-bold px-3 py-1 rounded">
-                <XCircle className="w-4 h-4 text-red-700" aria-hidden="true" />
-                <span>अर्ज नाकारण्यात आला (Appointment Rejected)</span>
-              </div>
-              {liveAppointment.rejectionReason && (
-                <p className="text-sm font-medium text-red-900">
-                  कारण: {liveAppointment.rejectionReason}
+            <LanguageSwitcher variant="dark" />
+          </div>
+        </header>
+      </div>
+
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-4">
+        {/* Post-submit Permission Verification Banner if browser still needs tap/permission */}
+        {(notifPermission !== 'granted' || !soundReady) && (
+          <div className="no-print bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <BellRing className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <p className="font-bold text-slate-900">
+                  {language === 'mr'
+                    ? 'मोबाईल अलर्ट व ध्वनी सक्रिय करा'
+                    : 'Activate Turn Sound & Background Alerts'}
                 </p>
+                <p className="text-slate-600 mt-0.5">
+                  {language === 'mr'
+                    ? 'आपला नंबर आल्यावर अलार्म ध्वनी वाजण्यासाठी खालील बटणावर क्लिक करा.'
+                    : 'Tap below so your device can play the turn alert sound and deliver background notifications.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleEnableAlertsAfterSubmit}
+              className="px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>{language === 'mr' ? 'अलर्ट सुरू करा' : 'Enable Alert Sound'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Active Turn Alarm Banner when Token #1 */}
+        {isTurnNow && (
+          <div className="no-print bg-emerald-700 text-white rounded-xl p-4 sm:p-5 border border-emerald-600 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-white/15 flex-shrink-0">
+                <BellRing className="w-5 h-5 text-amber-300" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold font-devanagari">
+                  {language === 'mr'
+                    ? 'आपला भेट क्रमांक आला आहे! कृपया आता सीईओ कार्यालयात यावे.'
+                    : 'Your Turn Has Arrived! Please proceed to the CEO Cabin now.'}
+                </h2>
+                <p className="text-xs text-emerald-100 mt-0.5">
+                  {isAlertPlaying
+                    ? language === 'mr'
+                      ? 'अलर्ट ध्वनी सुरू आहे — बंद करण्यासाठी बाजूचे बटण दाबा.'
+                      : 'Alert sound is playing in a loop — tap Acknowledge to silence.'
+                    : alertNeedsTap
+                    ? language === 'mr'
+                      ? 'ध्वनी ऐकण्यासाठी उजवीकडील बटण दाबा.'
+                      : 'Tap Play Alert or Acknowledge below.'
+                    : language === 'mr'
+                    ? 'कृपया प्रवेशद्वारावर आपला टोकन क्रमांक दाखवा.'
+                    : 'Please present your Appointment ID at the entrance desk.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {alertNeedsTap && !alertAcknowledged && (
+                <button
+                  type="button"
+                  onClick={() => triggerTurnAlarmAndNotification(liveAppointment)}
+                  className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-gov-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>{language === 'mr' ? 'ध्वनी वाजवा' : 'Play Alert'}</span>
+                </button>
+              )}
+              {isAlertPlaying && (
+                <button
+                  type="button"
+                  onClick={handleStopAndAcknowledge}
+                  className="px-4 py-2 rounded-lg bg-white hover:bg-slate-100 text-emerald-900 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <VolumeX className="w-4 h-4" />
+                  <span>{language === 'mr' ? 'अलर्ट बंद करा' : 'Stop Alert'}</span>
+                </button>
               )}
             </div>
-          ) : isMyTurnNow ? (
-            <div className="p-4 sm:p-6 bg-amber-50 border-b-2 border-amber-600 text-center space-y-2" role="alert" aria-live="assertive">
-              <div className="inline-flex items-center gap-2 bg-amber-700 text-white text-xs sm:text-sm font-bold px-3.5 py-1.5 rounded uppercase tracking-wide">
-                <BellRing className="w-4 h-4" aria-hidden="true" />
-                <span>आपला भेट क्रमांक आला आहे (Your Turn Now!)</span>
-              </div>
-              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 font-devanagari">
-                कृपया आता मुख्य कार्यकारी अधिकारी (CEO) कार्यालयात यावे
-              </h1>
-              <p className="text-xs sm:text-sm font-semibold text-slate-800">
-                Your appointment turn has arrived. Please proceed to the CEO Office now.
-              </p>
-            </div>
-          ) : (
-            <div className="p-4 sm:p-6 bg-emerald-50 border-b-2 border-emerald-700 text-center space-y-2">
-              <div className="inline-flex items-center gap-2 text-emerald-900 font-bold text-xs uppercase tracking-wide bg-white border border-emerald-300 px-3 py-1 rounded">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                <span>अधिकृत टोकन पावती (Official Token Receipt)</span>
-              </div>
+          </div>
+        )}
 
-              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 font-devanagari">
-                {t('successTitle')}
-              </h1>
-
-              <div className="max-w-lg mx-auto bg-white p-3 rounded border border-emerald-200 space-y-1">
-                <p className="text-xs sm:text-sm font-bold text-slate-900 font-devanagari leading-snug">
-                  "{t('successMarathiMsg')}"
-                </p>
-                <p className="text-xs font-medium text-slate-700 leading-snug">
-                  "{t('successEnglishMsg')}"
+        <div className="print-clean bg-white rounded-xl border border-slate-200 shadow-gov overflow-hidden">
+          <div className="px-5 sm:px-7 py-5 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-700">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h1 className="text-base sm:text-lg font-bold text-slate-900 font-devanagari">
+                  {t('successTitle')}
+                </h1>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {language === 'mr' ? t('successMarathiMsg') : t('successEnglishMsg')}
                 </p>
               </div>
             </div>
-          )}
 
-          {/* Receipt Body */}
-          <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-            {/* Left Column: Token Badge, Live Countdown Timer & Mobile Alert Controls */}
-            <div className="md:col-span-5 space-y-3.5">
-              <div className="bg-slate-900 text-white rounded-md p-4 sm:p-5 border border-slate-800 text-center">
-                <div className="flex justify-between items-center text-xs font-bold text-amber-300 uppercase tracking-wider pb-3 border-b border-slate-700">
-                  <span>{t('appointmentIdLabel')}</span>
-                  <span className="font-mono bg-slate-800 border border-slate-600 px-2.5 py-0.5 rounded text-white text-xs select-all">
-                    {liveAppointment.id || liveAppointment.appointmentId}
+            <div className="flex items-center gap-2 self-start sm:self-center">
+              <span className="font-mono text-sm font-bold text-gov-900 bg-white border border-slate-300 px-3 py-1.5 rounded-lg tabular-nums">
+                {displayId}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyId}
+                title="Copy Appointment ID"
+                className="no-print p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
+              >
+                {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6">
+            <div className="md:col-span-5 space-y-4">
+              <div className="bg-gov-900 text-white rounded-xl p-5 border border-gov-800 space-y-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300 font-medium">{t('liveQueuePositionLabel')}</span>
+                  <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    LIVE
                   </span>
                 </div>
 
-                {isActive && (
-                  <>
-                    <div className="my-4">
-                      <span className="text-xs text-slate-200 font-medium block">
-                        {t('liveQueuePositionLabel')}
-                      </span>
-                      <div className="text-5xl font-black text-amber-400 font-mono tracking-tight my-1.5 tabular-nums">
-                        #{currentPos || 1}
-                      </div>
-                      <span className="text-xs text-emerald-300 font-bold inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-                        <span>Live FIFO Queue</span>
-                      </span>
-                    </div>
+                <div className="py-2 text-center border-y border-gov-800">
+                  <div className="text-5xl font-bold font-mono text-amber-400 tabular-nums">
+                    #{liveAppointment.queuePosition || 1}
+                  </div>
+                </div>
 
-                    {/* Live Countdown Timer */}
-                    <div className="bg-slate-800 border border-slate-700 rounded p-3 my-3">
-                      <div className="text-[11px] uppercase tracking-wider font-bold text-slate-300 flex items-center justify-center gap-1.5">
-                        <Timer className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                        <span>{language === 'mr' ? 'भेटीसाठी उर्वरित वेळ (Live Timer)' : 'Time Remaining Until Turn'}</span>
-                      </div>
-                      <div className="text-2xl sm:text-3xl font-bold font-mono text-white mt-1 tabular-nums">
-                        {isMyTurnNow ? '00:00 (आता या)' : formatCountdown(remainingSeconds)}
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                <div className="mt-3 pt-3 border-t border-slate-700 flex items-center justify-between text-xs sm:text-sm">
-                  <span className="text-slate-200 flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-amber-400" aria-hidden="true" />
-                    <span>{t('estimatedTimeRange')}:</span>
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-slate-300 flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-amber-400" />
+                    <span>{t('estimatedTimeRange')}</span>
                   </span>
-                  <span className="font-bold text-amber-300 text-sm sm:text-base tabular-nums">
-                    {getAppointmentDisplayTime(liveAppointment, slotDuration)}
+                  <span className="font-semibold text-white tabular-nums">
+                    {liveAppointment.estimatedTimeFormatted || '—'}
                   </span>
                 </div>
               </div>
 
-              {/* Mobile Alert & 1-Minute Sync Card */}
-              {isActive && (
-                <div className="bg-slate-50 border border-slate-300 rounded-md p-3.5 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs text-slate-900">
-                      <span className="font-bold block">मोबाईल अलर्ट व लॉक-स्क्रीन सूचना</span>
-                      <span className="text-slate-700">
-                        आपला क्रमांक येताच मोबाईलवर आवाज व सूचना मिळेल (स्क्रीन बंद असली तरीही).
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2">
-                    <button
-                      type="button"
-                      onClick={handleEnableAlerts}
-                      disabled={isSubscribingPush}
-                      className={`w-full min-h-[44px] py-2 px-3 rounded text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
-                        pushEnabled && soundUnlocked
-                          ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                          : 'bg-amber-700 hover:bg-amber-800 text-white'
-                      }`}
-                    >
-                      <BellRing className="w-4 h-4" aria-hidden="true" />
-                      <span>
-                        {isSubscribingPush
-                          ? 'सुरू होत आहे...'
-                          : pushEnabled && soundUnlocked
-                            ? 'अलर्ट व आवाज सुरू आहेत (Enabled)'
-                            : 'अलर्ट आवाज व सूचना सुरू करा (Enable Alerts)'}
-                      </span>
-                    </button>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={playTestAlertSound}
-                        className="flex-1 min-h-[40px] py-1.5 px-3 rounded border border-slate-400 bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Volume2 className="w-4 h-4 text-slate-700" aria-hidden="true" />
-                        <span>आवाज तपासा (Test Sound)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={syncStatusFromServer}
-                        className="min-h-[40px] py-1.5 px-3 rounded border border-slate-400 bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
-                        title="Refresh live queue status now"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5 text-slate-700" aria-hidden="true" />
-                        <span>Sync</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] text-slate-700 flex items-center justify-between border-t border-slate-200 pt-2">
-                    <span>Auto-sync: दर १ मिनिटांनी (Every 1 min)</span>
-                    <span className="font-mono">
-                      {lastSyncedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </p>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={fetchLatestStatus}
+                className="no-print w-full py-2.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                <span>{language === 'mr' ? 'आत्ताच रांग स्थिती तपासा' : 'Refresh Queue Position'}</span>
+              </button>
             </div>
 
-            {/* Right Column: Structured Receipt Details */}
             <div className="md:col-span-7 space-y-4">
-              <div className="bg-white rounded border border-slate-300 divide-y divide-slate-200 text-xs sm:text-sm">
-                <div className="flex justify-between gap-3 px-4 py-2.5">
-                  <span className="text-slate-700 font-medium">{t('applicantName')}:</span>
-                  <span className="font-bold text-slate-900 text-right font-devanagari">
+              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs sm:text-sm">
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500">{t('applicantName')}</span>
+                  <span className="font-semibold text-slate-900 text-right font-devanagari">
                     {liveAppointment.applicantName}
                   </span>
                 </div>
 
-                <div className="flex justify-between gap-3 px-4 py-2.5">
-                  <span className="text-slate-700 font-medium">{t('mobileNumber')}:</span>
-                  <span className="font-semibold text-slate-900 font-mono">
-                    {liveAppointment.mobileNumber}
-                  </span>
-                </div>
-
-                {liveAppointment.schoolName && (
-                  <div className="flex justify-between gap-3 px-4 py-2.5">
-                    <span className="text-slate-700 font-medium">{language === 'mr' ? 'शाळेचे नाव:' : 'School Name:'}</span>
-                    <span className="font-semibold text-slate-900 text-right font-devanagari">
-                      {liveAppointment.schoolName}
+                {liveAppointment.mobileNumber && (
+                  <div className="px-4 py-2.5 flex justify-between gap-4">
+                    <span className="text-slate-500">{t('mobileNumber')}</span>
+                    <span className="font-mono font-medium text-slate-900 tabular-nums">
+                      {liveAppointment.mobileNumber}
                     </span>
                   </div>
                 )}
 
-                {liveAppointment.designation && (
-                  <div className="flex justify-between gap-3 px-4 py-2.5">
-                    <span className="text-slate-700 font-medium">{language === 'mr' ? 'पद / हुद्दा:' : 'Designation:'}</span>
-                    <span className="font-semibold text-slate-900 text-right font-devanagari">
-                      {liveAppointment.designation}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between gap-3 px-4 py-2.5">
-                  <span className="text-slate-700 font-medium flex-shrink-0">{t('reasonPurpose')}:</span>
-                  <span className="font-semibold text-slate-900 text-right font-devanagari">
-                    {liveAppointment.reason}
-                  </span>
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500 flex-shrink-0">{t('reasonPurpose')}</span>
+                  <span className="font-medium text-slate-900 text-right">{liveAppointment.reason}</span>
                 </div>
 
-                <div className="flex justify-between gap-3 px-4 py-2.5">
-                  <span className="text-slate-700 font-medium flex-shrink-0">{t('sourceLocation')}:</span>
-                  <span className="font-semibold text-slate-900 text-right font-devanagari">
-                    {liveAppointment.location}
-                  </span>
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500 flex-shrink-0">{t('sourceLocation')}</span>
+                  <span className="font-medium text-slate-900 text-right">{liveAppointment.location}</span>
                 </div>
 
-                <div className="flex justify-between gap-3 px-4 py-2.5">
-                  <span className="text-slate-700 font-medium flex-shrink-0">{t('submissionTime')}:</span>
-                  <span className="font-semibold text-slate-900 text-right">
+                <div className="px-4 py-2.5 flex justify-between gap-4">
+                  <span className="text-slate-500 flex-shrink-0">{t('submissionTime')}</span>
+                  <span className="font-medium text-slate-900 text-right tabular-nums">
                     {formatDateTime(liveAppointment.submittedAt, language)}
                   </span>
                 </div>
               </div>
 
-              {/* Important Notice */}
-              <div className="p-3.5 bg-amber-50 rounded border border-amber-300 text-xs sm:text-sm text-slate-900 space-y-1.5">
-                <div className="flex items-center gap-2 font-bold text-amber-900">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                  <span>महत्त्वाची सूचना (Important Notice)</span>
-                </div>
+              <div className="p-3.5 bg-amber-50/70 rounded-lg border border-amber-200 text-xs text-amber-950 space-y-1">
+                <p className="font-semibold flex items-center gap-1.5 text-amber-900">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{language === 'mr' ? 'महत्त्वाची सूचना' : 'Important Notice'}</span>
+                </p>
                 <p className="leading-relaxed">{t('livePositionNotice')}</p>
-                <p className="font-semibold text-slate-900">{t('keepPageOpenTip')}</p>
+                <p className="text-gov-800 font-medium">{t('keepPageOpenTip')}</p>
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <div className="no-print flex flex-col sm:flex-row items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="sm:flex-1 min-h-[48px] py-3 px-4 rounded border border-slate-400 bg-white hover:bg-slate-100 text-slate-900 text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:flex-1 py-2.5 px-4 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Printer className="w-4 h-4" aria-hidden="true" />
-                  <span>टोकन पावती प्रिंट करा (Print Token)</span>
+                  <Printer className="w-4 h-4" />
+                  <span>{language === 'mr' ? 'टोकन पावती प्रिंट / सेव्ह करा' : 'Print / Save Pass'}</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    try {
-                      localStorage.removeItem('zp_active_appointment');
-                    } catch {}
-                    navigate(`/appointment/${officeCode || 'zp-ceo-nanded'}`);
-                  }}
-                  className="min-h-[48px] py-3 px-5 rounded bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  onClick={() => navigate(`/appointment/${resolvedOffice}`)}
+                  className="w-full sm:w-auto py-2.5 px-4 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  <span>नवीन टोकन (Register Another)</span>
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>{t('btnBackHome')}</span>
                 </button>
               </div>
             </div>
@@ -656,8 +668,10 @@ export const Success = () => {
         </div>
       </main>
 
-      <footer className="text-center text-xs text-slate-700 py-4 px-3 border-t border-slate-300 bg-white">
-        जिल्हा परिषद नांदेड | टोकन क्रमांक प्रत्यक्ष पडताळणीसाठी सोबत बाळगा
+      <footer className="no-print border-t border-slate-200 bg-white py-3.5 px-4 text-center text-xs text-slate-500">
+        {language === 'mr'
+          ? 'जिल्हा परिषद नांदेड • टोकन क्रमांक प्रत्यक्ष पडताळणीसाठी सोबत बाळगा'
+          : 'Zilla Parishad Nanded • Retain your Appointment ID for verification at the office desk'}
       </footer>
     </div>
   );
