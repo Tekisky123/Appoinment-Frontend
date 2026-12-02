@@ -188,3 +188,61 @@ export function getAppointmentDisplayTime(appointment, slotDuration, checkLiveOv
   }
   return '02:00 PM';
 }
+
+/**
+ * Formats seconds into MM:SS reverse countdown e.g. "15:00", "14:59", "30:00"
+ */
+export function formatCountdownMMSS(totalSeconds) {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Computes reverse wait countdown (in seconds) and automatic +5m overtime steps
+ * synchronized with Token #1's servingStartedAt timestamp and server clock offset.
+ */
+export function computeClientWaitCountdown({
+  queuePosition,
+  servingStartedAt,
+  slotDurationMinutes = 15,
+  clockOffsetMs = 0
+}) {
+  const pos = Number(queuePosition) || 0;
+  const slotSec = Math.max(5, Number(slotDurationMinutes) || 15) * 60;
+
+  if (pos < 1) {
+    return { waitSeconds: 0, sessionRemainingSeconds: 0, overtimeMinutes: 0 };
+  }
+
+  const nowMs = Date.now() + clockOffsetMs;
+  const startedMs = servingStartedAt ? new Date(servingStartedAt).getTime() : nowMs;
+  const elapsedSec = Math.max(0, Math.floor((nowMs - startedMs) / 1000));
+
+  let token1RemainingSec;
+  let overtimeMinutes = 0;
+
+  if (elapsedSec < slotSec) {
+    token1RemainingSec = slotSec - elapsedSec;
+  } else {
+    const overtimeBlocks = Math.floor((elapsedSec - slotSec) / 300) + 1;
+    overtimeMinutes = overtimeBlocks * 5;
+    token1RemainingSec = slotSec + overtimeBlocks * 300 - elapsedSec;
+  }
+
+  if (pos === 1) {
+    return {
+      waitSeconds: 0,
+      sessionRemainingSeconds: token1RemainingSec,
+      overtimeMinutes
+    };
+  }
+
+  return {
+    waitSeconds: token1RemainingSec + (pos - 2) * slotSec,
+    sessionRemainingSeconds: token1RemainingSec,
+    overtimeMinutes
+  };
+}
+

@@ -7,9 +7,9 @@ export const AppointmentCard = ({
   onComplete,
   onReject,
   onReschedule,
-  onExtendTime,
   onAddRemark,
-  isFirst = false
+  isFirst = false,
+  slotDuration = 15
 }) => {
   const { t, language } = useLanguage();
   const [expanded, setExpanded] = useState(isFirst);
@@ -55,7 +55,13 @@ export const AppointmentCard = ({
 
           <div className={`flex items-center gap-1 text-xs font-semibold tabular-nums flex-shrink-0 ${isFirst ? 'text-amber-300' : 'text-slate-700'}`}>
             <Clock className="w-3.5 h-3.5" />
-            <span>{appointment.estimatedTimeFormatted || '—'}</span>
+            <span>
+              {isFirst
+                ? language === 'mr'
+                  ? 'कार्यालयात सुरू'
+                  : 'In Session'
+                : `${Math.max(1, (Number(pos) - 1) * slotDuration)} ${t('minutes')}`}
+            </span>
           </div>
         </div>
 
@@ -142,17 +148,6 @@ export const AppointmentCard = ({
           <X className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>{t('actionReject')}</span>
         </button>
-
-        {isFirst && onExtendTime && (
-          <button
-            type="button"
-            onClick={() => onExtendTime(appointment)}
-            title={language === 'mr' ? '५ मिनिटे वेळ वाढवा' : 'Extend slot by +5 min'}
-            className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-mono font-semibold transition-colors cursor-pointer"
-          >
-            {t('actionExtend')}
-          </button>
-        )}
 
         {onReschedule && (
           <button

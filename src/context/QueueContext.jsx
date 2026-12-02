@@ -16,14 +16,14 @@ const OFFICE_CODE = import.meta.env.VITE_DEFAULT_OFFICE_CODE || 'zp-ceo-nanded';
 export const QueueProvider = ({ children }) => {
   const [isOnline, setIsOnline] = useState(true);
   const [officeStatusLoaded, setOfficeStatusLoaded] = useState(false);
-  const [slotDuration, setSlotDuration] = useState(20);
+  const [slotDuration, setSlotDuration] = useState(15);
   const [officeSettings, setOfficeSettings] = useState({
     officeCode: OFFICE_CODE,
     officeName: 'Zilla Parishad Nanded - CEO Office',
     officeNameMr: 'जिल्हा परिषद नांदेड - मुख्य कार्यकारी अधिकारी कार्यालय',
     openingTime: '14:00',
     closingTime: '17:30',
-    appointmentDurationMinutes: 20,
+    appointmentDurationMinutes: 15,
     helpline: '02462-234567',
     maxDailyQueue: 50,
     activeQueueCount: 0,
@@ -459,24 +459,6 @@ export const QueueProvider = ({ children }) => {
     }
   };
 
-  const extendAppointmentTime = async (id, minutes = 5) => {
-    setIsActionLoading(true);
-    try {
-      const res = await appointmentService.extendAppointmentTime(id, minutes);
-      if (res && res.success) {
-        if (Array.isArray(res.activeQueue)) {
-          setActiveQueue(res.activeQueue);
-        }
-        if (res.stats) setDashboardStats(res.stats);
-        showToast(`Extended ${id} slot by +${minutes} min.`, 'success');
-      }
-    } catch (err) {
-      showToast(`Failed to extend time: ${err.message}`, 'error');
-    } finally {
-      setIsActionLoading(false);
-    }
-  };
-
   const login = async (username, password) => {
     setIsActionLoading(true);
     try {
@@ -559,7 +541,6 @@ export const QueueProvider = ({ children }) => {
         completeAppointment,
         rejectAppointment,
         rescheduleAppointment,
-        extendAppointmentTime,
         addRemarks,
         adminUser,
         adminToken,

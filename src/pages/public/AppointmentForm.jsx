@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   User,
@@ -21,18 +21,30 @@ import { ZpLogo } from '../../components/common/ZpLogo';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { NetworkBanner } from '../../components/common/NetworkBanner';
 import { ToastNotification } from '../../components/common/ToastNotification';
+import { PermissionGateModal } from '../../components/common/PermissionGateModal';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { NANDED_TALUKAS, APPOINTMENT_REASONS } from '../../data/nandedOptions';
 import { appointmentService } from '../../api';
-import { formatDateTime } from '../../utils/timeUtils';
+import {
+  formatDateTime,
+  formatCountdownMMSS,
+  computeClientWaitCountdown
+} from '../../utils/timeUtils';
 import {
   getNotificationPermissionState,
   isAudioUnlocked,
+  areCompulsoryPermissionsReady,
   requestCompulsoryPermissions,
-  getStoredPushSubscription,
-  playBriefTestSound
+  getStoredPushSubscription
 } from '../../utils/alertHelper';
+
+const createClientRequestId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+};
 
 export const AppointmentForm = () => {
   const { officeCode } = useParams();
@@ -51,12 +63,23 @@ export const AppointmentForm = () => {
 
   const [activeTab, setActiveTab] = useState('book'); // 'book' | 'track'
 
+  // Synchronous double-click lock & idempotency key
+  const submitLockRef = useRef(false);
+  const clientRequestIdRef = useRef(createClientRequestId());
+
   // Compulsory Permission State
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionState());
   const [soundReady, setSoundReady] = useState(() => isAudioUnlocked());
   const [pushSub, setPushSub] = useState(() => getStoredPushSubscription());
   const [permissionError, setPermissionError] = useState('');
   const [isRequestingPerm, setIsRequestingPerm] = useState(false);
+
+  // Continuously enforce permission gate popup on 'book' tab when office is online and permissions not granted
+  const needsPermissionGate =
+    officeStatusLoaded &&
+    isOnline &&
+    activeTab === 'book' &&
+    !areCompulsoryPermissionsReady();
 
   // Redirect if office is verified offline (only when on 'book' tab)
   useEffect(() => {
@@ -82,10 +105,12 @@ export const AppointmentForm = () => {
   // Token Tracker State
   const [trackId, setTrackId] = useState('');
   const [trackResult, setTrackResult] = useState(null);
+  const [trackClockOffsetMs, setTrackClockOffsetMs] = useState(0);
   const [trackError, setTrackError] = useState('');
   const [isTracking, setIsTracking] = useState(false);
 
   const handleEnableCompulsoryAlerts = async () => {
+    if (isRequestingPerm) return false;
     setIsRequestingPerm(true);
     setPermissionError('');
     try {
@@ -101,13 +126,9 @@ export const AppointmentForm = () => {
           result.permission === 'denied'
             ? language === 'mr'
               ? 'नोटिफिकेशन परवानगी नाकारली आहे. कृपया ब्राउझरच्या Site Settings मधून Notifications Allow करा.'
-              : 'Notifications are blocked. Please enable Notifications in your browser Site Settings to submit.'
-            : result.permission === 'unsupported'
-            ? language === 'mr'
-              ? 'कृपया अलर्ट ध्वनी सुरू करण्यासाठी पुन्हा परवानगी बटणावर टॅप करा.'
-              : 'Please tap Allow Alerts & Sound so audio alerts can play on this browser.'
+              : 'Notifications are blocked. Please enable Notifications in your browser Site Settings to continue.'
             : language === 'mr'
-            ? 'अर्ज सादर करण्यासाठी नोटिफिकेशन व अलर्ट साउंड परवानगी अनिवार्य आहे.'
+            ? 'अर्ज सादर करण्यासाठी नोटिफिकेशन व अलर्ट ध्वनी परवानगी अनिवार्य आहे.'
             : 'Notification & alert sound permission is compulsory before submitting.';
         setPermissionError(msg);
         return false;
@@ -115,7 +136,7 @@ export const AppointmentForm = () => {
 
       showToast(
         language === 'mr'
-          ? 'नोटिफिकेशन व अलर्ट साउंड परवानगी यशस्वीरित्या सुरू झाली.'
+          ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी सक्रिय झाली.'
           : 'Notifications and alert sound enabled.',
         'success'
       );
@@ -127,7 +148,8 @@ export const AppointmentForm = () => {
 
   const validate = () => {
     const errs = {};
-    if (!formData.applicantName.trim() || formData.applicantName.trim().length < 2) {
+    const trimmedName = formData.applicantName.trim();
+    if (!trimmedName || trimmedName.length < 2 || /^\d+$/.test(trimmedName)) {
       errs.applicantName = t('errNameRequired');
     }
 
@@ -138,12 +160,15 @@ export const AppointmentForm = () => {
 
     if (!formData.reason) {
       errs.reason = t('errReasonRequired');
-    } else if (formData.reason === 'other' && !formData.customReason.trim()) {
+    } else if (formData.reason === 'other' && formData.customReason.trim().length < 3) {
       errs.reason = t('errReasonRequired');
     }
 
-    if (!formData.details.trim() || formData.details.trim().length < 2) {
-      errs.details = t('errDetailsRequired');
+    if (!formData.details.trim() || formData.details.trim().length < 5) {
+      errs.details =
+        language === 'mr'
+          ? 'कृपया समस्येचे किमान ५ अक्षरांचे सविस्तर वर्णन लिहा.'
+          : 'Please provide at least 5 characters describing your issue.';
     }
 
     if (!formData.location.trim() || formData.location.trim().length < 2) {
@@ -156,6 +181,10 @@ export const AppointmentForm = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // Synchronous double-click / multi-tap guard
+    if (submitLockRef.current || isSubmitting) return;
+
     if (!isOnline) {
       navigate(`/appointment/${resolvedOffice}/unavailable`, { replace: true });
       return;
@@ -163,19 +192,17 @@ export const AppointmentForm = () => {
 
     if (!validate()) return;
 
-    // Compulsory permission check before submitting form (works across all browsers)
-    let latestSub = pushSub;
-    const notifOk = notifPermission === 'granted' || notifPermission === 'unsupported';
-    if (!notifOk || !soundReady || (notifPermission === 'granted' && !latestSub)) {
+    // Compulsory permission check before submitting form
+    if (!areCompulsoryPermissionsReady()) {
       const granted = await handleEnableCompulsoryAlerts();
-      if (!granted) {
-        return;
-      }
-      latestSub = getStoredPushSubscription();
+      if (!granted) return;
     }
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
+
     try {
+      const latestSub = pushSub || getStoredPushSubscription();
       const selectedReason = APPOINTMENT_REASONS.find((r) => r.value === formData.reason);
       const finalReason =
         formData.reason === 'other' && formData.customReason.trim()
@@ -187,14 +214,15 @@ export const AppointmentForm = () => {
 
       const newAppointment = await submitAppointment({
         applicantName: formData.applicantName.trim(),
-        mobileNumber: formData.mobileNumber.trim(),
+        mobileNumber: formData.mobileNumber.replace(/\D/g, ''),
         reason: finalReason,
         category: formData.reason,
         details: formData.details.trim(),
         location: combinedLocation,
         taluka: formData.taluka,
         submissionLanguage: language,
-        pushSubscription: latestSub || undefined
+        pushSubscription: latestSub || undefined,
+        clientRequestId: clientRequestIdRef.current
       });
 
       const appId = newAppointment.appointmentId || newAppointment.id;
@@ -211,13 +239,15 @@ export const AppointmentForm = () => {
         replace: true
       });
     } catch (err) {
+      // Allow retry only on error
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+
       if (err.code === 'OFFICE_OFFLINE' || err.status === 403) {
         navigate(`/appointment/${resolvedOffice}/unavailable`, { replace: true });
       } else {
         showToast(err.message || 'Unable to register appointment.', 'error');
       }
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -232,6 +262,9 @@ export const AppointmentForm = () => {
     try {
       const res = await appointmentService.getPublicAppointmentStatus(cleaned);
       if (res && res.success) {
+        setTrackClockOffsetMs(
+          res.serverTime ? new Date(res.serverTime).getTime() - Date.now() : 0
+        );
         setTrackResult(res);
       }
     } catch (err) {
@@ -244,10 +277,10 @@ export const AppointmentForm = () => {
   const handleClear = () => {
     setFormData(initialForm);
     setErrors({});
+    clientRequestIdRef.current = createClientRequestId();
   };
 
-  const allPermissionsGranted =
-    soundReady && (notifPermission === 'granted' || notifPermission === 'unsupported');
+  const allPermissionsGranted = areCompulsoryPermissionsReady();
 
   if (!officeStatusLoaded) {
     return (
@@ -262,8 +295,28 @@ export const AppointmentForm = () => {
     );
   }
 
+  const trackedCountdown =
+    trackResult && trackResult.status === 'ACTIVE'
+      ? computeClientWaitCountdown({
+          queuePosition: trackResult.queuePosition,
+          servingStartedAt: trackResult.servingStartedAt,
+          slotDurationMinutes: trackResult.slotDurationMinutes || slotDuration,
+          clockOffsetMs: trackClockOffsetMs
+        })
+      : null;
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between pb-safe">
+      {/* Continuous Compulsory Permission Popup when permissions are not enabled */}
+      <PermissionGateModal
+        isOpen={needsPermissionGate}
+        notifPermission={notifPermission}
+        soundReady={soundReady}
+        isRequesting={isRequestingPerm}
+        onRequestPermissions={handleEnableCompulsoryAlerts}
+        errorMessage={permissionError}
+      />
+
       <div>
         <NetworkBanner />
         <ToastNotification />
@@ -331,7 +384,7 @@ export const AppointmentForm = () => {
               <span className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-slate-400" />
                 <span className="tabular-nums">
-                  {officeSettings.openingTime} – {officeSettings.closingTime}
+                  {slotDuration} {t('minutes')} / {language === 'mr' ? 'भेट' : 'slot'}
                 </span>
               </span>
               {officeSettings.helpline && (
@@ -356,8 +409,8 @@ export const AppointmentForm = () => {
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
                   {language === 'mr'
-                    ? 'आपला नोंदणी क्रमांक प्रविष्ट करून थेट रांग क्रमांक व भेटीची स्थिती पहा.'
-                    : 'Enter your Appointment ID to view live queue position and status.'}
+                    ? 'आपला नोंदणी क्रमांक प्रविष्ट करून थेट रांग क्रमांक व प्रतीक्षा वेळ पहा.'
+                    : 'Enter your Appointment ID to view live queue position and remaining wait countdown.'}
                 </p>
               </div>
 
@@ -424,9 +477,21 @@ export const AppointmentForm = () => {
                           </span>
                         </div>
                         <div>
-                          <span className="text-[11px] text-slate-500 block">{t('estimatedTimeRange')}</span>
-                          <span className="text-sm font-bold text-gov-900 tabular-nums">
-                            {trackResult.estimatedTimeFormatted || '-'}
+                          <span className="text-[11px] text-slate-500 block">
+                            {trackResult.queuePosition === 1
+                              ? language === 'mr'
+                                ? 'सध्याची स्थिती'
+                                : 'Status'
+                              : language === 'mr'
+                              ? 'अंदाजित प्रतीक्षा'
+                              : 'Wait Countdown'}
+                          </span>
+                          <span className="text-lg font-bold font-mono text-gov-900 tabular-nums">
+                            {trackResult.queuePosition === 1
+                              ? language === 'mr'
+                                ? 'आता तुमचा नंबर'
+                                : 'Your Turn Now'
+                              : formatCountdownMMSS(trackedCountdown?.waitSeconds || 0)}
                           </span>
                         </div>
                       </div>
@@ -458,7 +523,7 @@ export const AppointmentForm = () => {
                       }
                       className="w-full py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
                     >
-                      {language === 'mr' ? 'स्थिती पान उघडा →' : 'Open Status Page →'}
+                      {language === 'mr' ? 'स्थिती पान उघडा →' : 'Open Live Status Page →'}
                     </button>
                   </div>
                 </div>
@@ -492,7 +557,7 @@ export const AppointmentForm = () => {
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-medium text-slate-500 block">
-                      {language === 'mr' ? 'अंदाजित वेळ / भेट' : 'Slot Duration'}
+                      {language === 'mr' ? 'प्रत्येक भेट कालावधी' : 'Slot Duration'}
                     </span>
                     <span className="text-sm font-bold text-gov-900 tabular-nums mt-0.5 block">
                       {slotDuration} {t('minutes')}
@@ -500,10 +565,10 @@ export const AppointmentForm = () => {
                   </div>
                   <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-medium text-slate-500 block">
-                      {language === 'mr' ? 'कार्यालयीन वेळ' : 'Office Hours'}
+                      {language === 'mr' ? 'सध्या रांगेत' : 'Currently Waiting'}
                     </span>
                     <span className="text-sm font-bold text-gov-900 tabular-nums mt-0.5 block">
-                      {officeSettings.openingTime} – {officeSettings.closingTime}
+                      {officeSettings.activeQueueCount ?? 0} {language === 'mr' ? 'नागरिक' : 'visitors'}
                     </span>
                   </div>
                 </div>
@@ -525,8 +590,8 @@ export const AppointmentForm = () => {
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
                       <span>
                         {language === 'mr'
-                          ? 'ब्राउझर बंद असला तरी आपला क्रमांक आल्यावर मोबाईलवर नोटिफिकेशन प्राप्त होईल.'
-                          : 'Even if Chrome or your phone is locked, you will receive a high-priority push alert when your turn arrives.'}
+                          ? 'आपला रांग क्रमांक आल्यावर अलर्ट ध्वनी वाजेल आणि मोबाईलवर नोटिफिकेशन येईल.'
+                          : 'When your turn arrives, a looping sound alert and OS notification will alert you automatically.'}
                       </span>
                     </li>
                     <li className="flex items-start gap-2">
@@ -534,7 +599,7 @@ export const AppointmentForm = () => {
                       <span>
                         {language === 'mr'
                           ? 'संबंधित निवेदन व आवश्यक कागदपत्रे भेटीच्या वेळी सोबत ठेवावीत.'
-                          : 'Please carry relevant applications and supporting documents during your slot.'}
+                          : 'Please carry relevant applications and supporting documents during your visit.'}
                       </span>
                     </li>
                   </ul>
@@ -581,6 +646,8 @@ export const AppointmentForm = () => {
                       <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        required
+                        minLength={2}
                         value={formData.applicantName}
                         onChange={(e) => {
                           setFormData({ ...formData, applicantName: e.target.value });
@@ -611,6 +678,7 @@ export const AppointmentForm = () => {
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="tel"
+                        required
                         inputMode="numeric"
                         maxLength={10}
                         value={formData.mobileNumber}
@@ -644,6 +712,7 @@ export const AppointmentForm = () => {
                   <div className="relative">
                     <FileText className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <select
+                      required
                       value={formData.reason}
                       onChange={(e) => {
                         setFormData({ ...formData, reason: e.target.value });
@@ -695,6 +764,8 @@ export const AppointmentForm = () => {
                   </label>
                   <textarea
                     rows={3}
+                    required
+                    minLength={5}
                     value={formData.details}
                     onChange={(e) => {
                       setFormData({ ...formData, details: e.target.value });
@@ -725,6 +796,8 @@ export const AppointmentForm = () => {
                       <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        required
+                        minLength={2}
                         value={formData.location}
                         onChange={(e) => {
                           setFormData({ ...formData, location: e.target.value });
@@ -767,151 +840,67 @@ export const AppointmentForm = () => {
                   </div>
                 </div>
 
-                {/* Compulsory Alert & Notification Permission Gate */}
+                {/* Permission Status Bar */}
                 <div
-                  className={`p-4 rounded-xl border space-y-3 ${
+                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     allPermissionsGranted
                       ? 'bg-emerald-50/60 border-emerald-200'
                       : 'bg-amber-50/70 border-amber-300'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <div
-                        className={`p-2 rounded-lg border flex-shrink-0 ${
-                          allPermissionsGranted
-                            ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
-                            : 'bg-amber-100 border-amber-200 text-amber-800'
-                        }`}
-                      >
-                        <BellRing className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900">
-                          {language === 'mr'
-                            ? 'अनिवार्य सूचना व अलर्ट ध्वनी परवानगी *'
-                            : 'Compulsory Notification & Alert Sound Permission *'}
-                        </h4>
-                        <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
-                          {language === 'mr'
-                            ? 'आपला भेट क्रमांक आल्यावर अलार्म व नोटिफिकेशन मिळण्यासाठी अर्ज सादर करण्यापूर्वी ही परवानगी देणे आवश्यक आहे.'
-                            : 'Required before submitting so you receive a looping sound alert and background push notification when your turn arrives.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {soundReady && (
-                        <button
-                          type="button"
-                          onClick={playBriefTestSound}
-                          className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
-                        >
-                          {language === 'mr' ? 'ध्वनी तपासा' : 'Test Sound'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={isRequestingPerm}
-                        onClick={handleEnableCompulsoryAlerts}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer ${
-                          allPermissionsGranted
-                            ? 'bg-emerald-700 text-white'
-                            : 'bg-gov-900 hover:bg-gov-800 text-white'
-                        }`}
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>
-                          {isRequestingPerm
-                            ? '...'
-                            : allPermissionsGranted
-                            ? language === 'mr'
-                              ? 'परवानगी सक्रिय'
-                              : 'Permissions Ready'
-                            : language === 'mr'
-                            ? 'परवानगी द्या (Required)'
-                            : 'Allow Audio & Alerts'}
-                        </span>
-                      </button>
+                  <div className="flex items-start gap-2.5">
+                    <BellRing
+                      className={`w-4 h-4 flex-shrink-0 mt-0.5 ${
+                        allPermissionsGranted ? 'text-emerald-700' : 'text-amber-800'
+                      }`}
+                    />
+                    <div className="text-xs">
+                      <p className="font-semibold text-slate-900">
+                        {allPermissionsGranted
+                          ? language === 'mr'
+                            ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी सक्रिय आहे'
+                            : 'Notifications & Alert Sound Enabled'
+                          : language === 'mr'
+                          ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी आवश्यक आहे'
+                          : 'Notification & Alert Sound Permission Required'}
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        {pushSub
+                          ? language === 'mr'
+                            ? 'बॅकग्राउंड पुश अलर्ट तयार'
+                            : 'Background push ready'
+                          : language === 'mr'
+                          ? 'अर्ज सादर करण्यापूर्वी परवानगी द्या'
+                          : 'Grant permission before submitting'}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span
-                      className={`px-2 py-0.5 rounded border font-medium ${
-                        notifPermission === 'granted'
-                          ? 'bg-white border-emerald-200 text-emerald-700'
-                          : notifPermission === 'unsupported'
-                          ? 'bg-white border-slate-200 text-slate-600'
-                          : 'bg-white border-amber-200 text-amber-800'
-                      }`}
+                  {!allPermissionsGranted && (
+                    <button
+                      type="button"
+                      disabled={isRequestingPerm}
+                      onClick={handleEnableCompulsoryAlerts}
+                      className="px-3.5 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0"
                     >
-                      {language === 'mr' ? 'नोटिफिकेशन:' : 'Notifications:'}{' '}
-                      {notifPermission === 'granted'
-                        ? language === 'mr'
-                          ? 'मंजूर'
-                          : 'Granted'
-                        : notifPermission === 'denied'
-                        ? language === 'mr'
-                          ? 'ब्लॉक केलेले'
-                          : 'Blocked'
-                        : notifPermission === 'unsupported'
-                        ? language === 'mr'
-                          ? 'फक्त ध्वनी मोड'
-                          : 'Audio-Only Browser'
-                        : language === 'mr'
-                        ? 'प्रलंबित'
-                        : 'Required'}
-                    </span>
-
-                    <span
-                      className={`px-2 py-0.5 rounded border font-medium ${
-                        soundReady
-                          ? 'bg-white border-emerald-200 text-emerald-700'
-                          : 'bg-white border-amber-200 text-amber-800'
-                      }`}
-                    >
-                      {language === 'mr' ? 'ऑडिओ अलर्ट:' : 'Audio Permission:'}{' '}
-                      {soundReady
-                        ? language === 'mr'
-                          ? 'सक्रिय'
-                          : 'Allowed'
-                        : language === 'mr'
-                        ? 'प्रलंबित'
-                        : 'Tap Allow'}
-                    </span>
-
-                    <span
-                      className={`px-2 py-0.5 rounded border font-medium ${
-                        pushSub
-                          ? 'bg-white border-emerald-200 text-emerald-700'
-                          : 'bg-white border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {language === 'mr' ? 'बॅकग्राउंड पुश:' : 'Background Push:'}{' '}
-                      {pushSub
-                        ? language === 'mr'
-                          ? 'सक्रिय'
-                          : 'Active'
-                        : notifPermission === 'unsupported'
-                        ? 'In-Tab Active'
-                        : 'Pending'}
-                    </span>
-                  </div>
-
-                  {permissionError && (
-                    <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-                      <ShieldAlert className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                      <span>{permissionError}</span>
-                    </div>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>{language === 'mr' ? 'परवानगी द्या' : 'Allow Alerts'}</span>
+                    </button>
                   )}
                 </div>
+
+                {permissionError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                    <ShieldAlert className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <span>{permissionError}</span>
+                  </div>
+                )}
 
                 {/* Actions */}
                 <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3">
                   <button
                     type="submit"
-                    disabled={isSubmitting || !isNetworkOnline || notifPermission === 'denied'}
+                    disabled={isSubmitting || !isNetworkOnline || !allPermissionsGranted}
                     className="w-full sm:flex-1 py-3 px-5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>{isSubmitting ? t('submitting') : t('btnSubmitAppointment')}</span>
@@ -920,8 +909,9 @@ export const AppointmentForm = () => {
 
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onClick={handleClear}
-                    className="w-full sm:w-auto py-3 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full sm:w-auto py-3 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-600 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{t('btnClearForm')}</span>

@@ -6,7 +6,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { ConfirmationModal } from '../common/ConfirmationModal';
 
 export const DashboardStats = () => {
-  const { activeQueue, history, dashboardStats, completeAppointment, rejectAppointment, isActionLoading } = useQueue();
+  const { activeQueue, history, dashboardStats, slotDuration, completeAppointment, rejectAppointment, isActionLoading } = useQueue();
   const { t, language } = useLanguage();
 
   const [showCompleteModal, setShowCompleteModal] = useState(false);
@@ -151,10 +151,10 @@ export const DashboardStats = () => {
 
               <div className="bg-slate-50 px-3.5 py-2.5 rounded-lg border border-slate-200 text-left sm:text-right flex-shrink-0">
                 <span className="text-[11px] font-medium text-slate-500 block">
-                  {t('estimatedTime')}
+                  {language === 'mr' ? 'भेट कालावधी' : 'Allocated Slot'}
                 </span>
                 <span className="text-sm font-bold text-gov-900 tabular-nums">
-                  {currentServing.estimatedTimeFormatted || '—'}
+                  {slotDuration} {t('minutes')}
                 </span>
               </div>
             </div>

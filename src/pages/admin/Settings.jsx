@@ -32,7 +32,7 @@ export const Settings = () => {
   const { t, language } = useLanguage();
 
   const [formState, setFormState] = useState({
-    appointmentDurationMinutes: slotDuration || 20,
+    appointmentDurationMinutes: slotDuration || 15,
     openingTime: officeSettings.openingTime || '14:00',
     closingTime: officeSettings.closingTime || '17:30',
     maxDailyQueue: officeSettings.maxDailyQueue || 50,
@@ -50,7 +50,7 @@ export const Settings = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       setFormState({
-        appointmentDurationMinutes: officeSettings.appointmentDurationMinutes || slotDuration || 20,
+        appointmentDurationMinutes: officeSettings.appointmentDurationMinutes || slotDuration || 15,
         openingTime: officeSettings.openingTime || '14:00',
         closingTime: officeSettings.closingTime || '17:30',
         maxDailyQueue: officeSettings.maxDailyQueue || 50,

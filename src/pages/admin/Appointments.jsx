@@ -12,7 +12,6 @@ export const Appointments = () => {
     completeAppointment,
     rejectAppointment,
     rescheduleAppointment,
-    extendAppointmentTime,
     addRemarks,
     createWalkInAppointment,
     slotDuration,
@@ -165,10 +164,10 @@ export const Appointments = () => {
                 key={appointment.id}
                 appointment={appointment}
                 isFirst={isFirstInQueue}
+                slotDuration={slotDuration}
                 onComplete={(app) => !isActionLoading && setCompleteTarget(app)}
                 onReject={(app) => !isActionLoading && setRejectTarget(app)}
                 onReschedule={(app) => !isActionLoading && setRescheduleTarget(app)}
-                onExtendTime={(app) => !isActionLoading && extendAppointmentTime(app.id, 5)}
                 onAddRemark={(app) => !isActionLoading && setRemarkTarget(app)}
               />
             );
