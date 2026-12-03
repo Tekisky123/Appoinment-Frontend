@@ -73,28 +73,30 @@ export const DashboardStats = () => {
 
   return (
     <div className="space-y-5">
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 4 KPI Cards (compact 4-in-a-row on mobile) */}
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
             <div
               key={kpi.label}
-              className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-gov flex items-start justify-between gap-2"
+              className="bg-white p-2 sm:p-4 rounded-lg sm:rounded-xl border border-slate-200 shadow-gov flex flex-col sm:flex-row sm:items-start justify-between gap-1 sm:gap-2 text-center sm:text-start"
             >
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-slate-500 truncate">
+              <div className="min-w-0 flex-1 flex flex-col justify-between h-full">
+                <p className="text-[10px] sm:text-[11px] leading-tight font-semibold text-slate-500 line-clamp-2 sm:truncate">
                   {kpi.label}
                 </p>
                 <p
                   dir="ltr"
-                  className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-1 ${kpi.tone}`}
+                  className={`text-lg sm:text-3xl font-bold font-mono tabular-nums mt-1 sm:mt-1 ${kpi.tone}`}
                 >
                   {kpi.value}
                 </p>
-                <p className="text-[11px] text-slate-400 mt-1 truncate">{kpi.sub}</p>
+                <p className="hidden sm:block text-[11px] text-slate-400 mt-1 truncate">
+                  {kpi.sub}
+                </p>
               </div>
-              <div className={`p-2 rounded-lg border flex-shrink-0 ${kpi.iconBg}`}>
+              <div className={`hidden sm:flex p-2 rounded-lg border flex-shrink-0 ${kpi.iconBg}`}>
                 <Icon className="w-4 h-4" />
               </div>
             </div>
