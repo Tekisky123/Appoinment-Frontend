@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { HistoryFilters } from '../../components/admin/HistoryFilters';
 import { HistoryTable } from '../../components/admin/HistoryTable';
+import { Pagination } from '../../components/common/Pagination';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { historyService } from '../../api';
+
+const HISTORY_PAGE_SIZE = 10;
 
 export const History = () => {
   const { history: contextHistory, officeCode } = useQueue();
@@ -15,6 +18,27 @@ export const History = () => {
   const [endDate, setEndDate] = useState('');
   const [records, setRecords] = useState(contextHistory || []);
   const [isLoading, setIsLoading] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const handleSearchChange = (val) => {
+    setSearchQuery(val);
+    setCurrentPage(1);
+  };
+
+  const handleStatusChange = (val) => {
+    setStatusFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handleStartDateChange = (val) => {
+    setStartDate(val);
+    setCurrentPage(1);
+  };
+
+  const handleEndDateChange = (val) => {
+    setEndDate(val);
+    setCurrentPage(1);
+  };
 
   const fetchFilteredHistory = useCallback(async () => {
     setIsLoading(true);
@@ -25,7 +49,7 @@ export const History = () => {
           status: statusFilter !== 'ALL' ? statusFilter : undefined,
           startDate: startDate || undefined,
           endDate: endDate || undefined,
-          limit: 200
+          limit: 500
         },
         officeCode
       );
@@ -60,6 +84,13 @@ export const History = () => {
     }, 220);
     return () => clearTimeout(timer);
   }, [fetchFilteredHistory]);
+
+  const totalPages = Math.max(1, Math.ceil(records.length / HISTORY_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRecords = records.slice(
+    (safePage - 1) * HISTORY_PAGE_SIZE,
+    safePage * HISTORY_PAGE_SIZE
+  );
 
   const handleExportCsv = () => {
     if (records.length === 0) return;
@@ -129,19 +160,31 @@ export const History = () => {
       {/* Filters */}
       <HistoryFilters
         searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
+        setSearchQuery={handleSearchChange}
         statusFilter={statusFilter}
-        setStatusFilter={setStatusFilter}
+        setStatusFilter={handleStatusChange}
         startDate={startDate}
-        setStartDate={setStartDate}
+        setStartDate={handleStartDateChange}
         endDate={endDate}
-        setEndDate={setEndDate}
+        setEndDate={handleEndDateChange}
         onExportCsv={handleExportCsv}
         totalCount={records.length}
       />
 
-      {/* Table */}
-      <HistoryTable records={records} />
+      {/* Table + Pagination */}
+      <HistoryTable records={paginatedRecords} />
+
+      {records.length > HISTORY_PAGE_SIZE && (
+        <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-gov">
+          <Pagination
+            currentPage={safePage}
+            totalItems={records.length}
+            pageSize={HISTORY_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            className="border-t-0 pt-0"
+          />
+        </div>
+      )}
     </div>
   );
 };

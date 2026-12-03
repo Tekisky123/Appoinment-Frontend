@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { Users, Search, Plus, X } from 'lucide-react';
 import { AppointmentCard } from '../../components/admin/AppointmentCard';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
+import { Pagination } from '../../components/common/Pagination';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
@@ -10,6 +11,8 @@ import {
   getTalukaLabel,
   getRejectPresets
 } from '../../data/nandedOptions';
+
+const QUEUE_PAGE_SIZE = 9;
 
 export const Appointments = () => {
   const {
@@ -26,6 +29,7 @@ export const Appointments = () => {
   const { t, language } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [completeTarget, setCompleteTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
@@ -55,6 +59,13 @@ export const Appointments = () => {
         item.reason?.toLowerCase().includes(q)
     );
   }, [activeQueue, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredQueue.length / QUEUE_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedQueue = filteredQueue.slice(
+    (safePage - 1) * QUEUE_PAGE_SIZE,
+    safePage * QUEUE_PAGE_SIZE
+  );
 
   const handleWalkInSubmit = async (e) => {
     e.preventDefault();
@@ -143,7 +154,10 @@ export const Appointments = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder={t('searchPlaceholder')}
               className="w-full min-h-[44px] pl-9 pr-3 py-2 text-base sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
             />
@@ -153,23 +167,37 @@ export const Appointments = () => {
 
       {/* Queue Grid */}
       {filteredQueue.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredQueue.map((appointment) => {
-            const isFirstInQueue =
-              (appointment.queuePosition || appointment.currentQueuePosition) === 1;
-            return (
-              <AppointmentCard
-                key={appointment.id}
-                appointment={appointment}
-                isFirst={isFirstInQueue}
-                slotDuration={slotDuration}
-                onComplete={(app) => !isActionLoading && setCompleteTarget(app)}
-                onReject={(app) => !isActionLoading && setRejectTarget(app)}
-                onReschedule={(app) => !isActionLoading && setRescheduleTarget(app)}
-                onAddRemark={(app) => !isActionLoading && setRemarkTarget(app)}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {paginatedQueue.map((appointment) => {
+              const isFirstInQueue =
+                (appointment.queuePosition || appointment.currentQueuePosition) === 1;
+              return (
+                <AppointmentCard
+                  key={appointment.id}
+                  appointment={appointment}
+                  isFirst={isFirstInQueue}
+                  slotDuration={slotDuration}
+                  onComplete={(app) => !isActionLoading && setCompleteTarget(app)}
+                  onReject={(app) => !isActionLoading && setRejectTarget(app)}
+                  onReschedule={(app) => !isActionLoading && setRescheduleTarget(app)}
+                  onAddRemark={(app) => !isActionLoading && setRemarkTarget(app)}
+                />
+              );
+            })}
+          </div>
+
+          {filteredQueue.length > QUEUE_PAGE_SIZE && (
+            <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-gov">
+              <Pagination
+                currentPage={safePage}
+                totalItems={filteredQueue.length}
+                pageSize={QUEUE_PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                className="border-t-0 pt-0"
               />
-            );
-          })}
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 p-8 sm:p-10 text-center text-slate-500 shadow-gov space-y-2">

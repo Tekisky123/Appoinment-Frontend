@@ -17,8 +17,8 @@ export const ZpLogo = ({ size = 44, className = '' }) => {
 export const NationalEmblem = ({ height = 38, variant = 'light', className = '' }) => {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-md flex-shrink-0 ${
-        variant === 'dark' ? 'bg-white/95 px-1.5 py-1 shadow-sm' : 'p-0.5'
+      className={`inline-flex items-center justify-center rounded-lg flex-shrink-0 ${
+        variant === 'dark' ? 'bg-white px-2 py-1 shadow-sm' : 'p-0.5'
       } ${className}`}
     >
       <img
@@ -41,12 +41,8 @@ export const GovBrandHeader = ({
   const isDark = variant === 'dark';
 
   return (
-    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-      <NationalEmblem height={compact ? 28 : 34} variant={variant} />
-      <ZpLogo
-        size={compact ? 34 : 42}
-        className={isDark ? 'ring-1 ring-white/40 bg-white' : 'ring-1 ring-slate-200 bg-white'}
-      />
+    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <NationalEmblem height={compact ? 30 : 38} variant={variant} />
       <div className="min-w-0 leading-tight">
         {subtitle && (
           <p
