@@ -6,7 +6,7 @@ import {
   History,
   Settings,
   ExternalLink,
-  Power,
+  LogOut,
   ShieldCheck
 } from 'lucide-react';
 import { authService } from '../api';
@@ -16,7 +16,7 @@ import { AdminHeader } from '../components/admin/AdminHeader';
 import { AdminBottomNavigation } from '../components/admin/AdminBottomNavigation';
 import { NetworkBanner } from '../components/common/NetworkBanner';
 import { ToastNotification } from '../components/common/ToastNotification';
-import { ZpLogo } from '../components/common/ZpLogo';
+import { GovBrandHeader } from '../components/common/ZpLogo';
 
 export const AdminLayout = () => {
   const { adminUser, adminToken, activeQueue, officeCode, logout } = useQueue();
@@ -78,16 +78,13 @@ export const AdminLayout = () => {
       {/* Desktop Sidebar */}
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:start-0 bg-white border-e border-slate-200 z-30">
         {/* Brand */}
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200 bg-gov-900 text-white">
-          <ZpLogo size={34} className="rounded-full bg-white/10 p-0.5 flex-shrink-0" />
-          <div className="min-w-0 leading-tight">
-            <span className="text-xs font-bold text-white font-devanagari block truncate">
-              {t('govTitle')}
-            </span>
-            <span className="text-[11px] text-amber-300 font-medium block truncate">
-              {t('ceoOffice')}
-            </span>
-          </div>
+        <div className="min-h-16 px-4 py-2.5 flex items-center border-b border-slate-200 bg-gov-900 text-white">
+          <GovBrandHeader
+            title={t('govTitle')}
+            officeTitle={t('ceoOffice')}
+            variant="dark"
+            compact
+          />
         </div>
 
         {/* Nav Links */}
@@ -151,9 +148,9 @@ export const AdminLayout = () => {
           <button
             type="button"
             onClick={logout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+            className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50/60 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-semibold transition-all duration-200 cursor-pointer"
           >
-            <Power className="w-3.5 h-3.5" />
+            <LogOut className="w-3.5 h-3.5 rtl:rotate-180" />
             <span>{t('logoutBtn')}</span>
           </button>
         </div>

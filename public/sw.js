@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zp-queue-cache-v2';
+const CACHE_NAME = 'zp-queue-cache-v3';
 const OFFLINE_URL = '/offline.html';
 
 const STATIC_ASSETS = [
@@ -7,8 +7,9 @@ const STATIC_ASSETS = [
   '/offline.html',
   '/manifest.webmanifest',
   '/manifest.json',
-  '/zp-logo.svg',
-  '/favicon.svg',
+  '/zp-logo.png',
+  '/national-emblem.png',
+  '/favicon.png',
   '/alert.mp3',
   '/icons/icon-192.png'
 ];
@@ -79,7 +80,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           if (request.destination === 'image') {
-            return caches.match('/zp-logo.svg');
+            return caches.match('/zp-logo.png');
           }
         });
     })

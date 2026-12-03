@@ -17,7 +17,7 @@ import {
   Volume2,
   ShieldAlert
 } from 'lucide-react';
-import { ZpLogo } from '../../components/common/ZpLogo';
+import { GovBrandHeader } from '../../components/common/ZpLogo';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { NetworkBanner } from '../../components/common/NetworkBanner';
 import { ToastNotification } from '../../components/common/ToastNotification';
@@ -360,19 +360,14 @@ export const AppointmentForm = () => {
         <ToastNotification />
 
         {/* Official Masthead Header */}
-        <header className="bg-gov-900 text-white border-b-2 border-amber-500">
-          <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <ZpLogo size={36} className="rounded-full bg-white/10 p-0.5 flex-shrink-0 sm:w-10 sm:h-10" />
-              <div className="min-w-0 leading-tight">
-                <p className="text-[11px] font-medium text-amber-300 truncate">
-                  {t('govSubtitle')}
-                </p>
-                <h1 className="text-sm sm:text-base font-bold text-white truncate">
-                  {t('govTitle')} — {t('ceoOffice')}
-                </h1>
-              </div>
-            </div>
+        <header className="sticky top-0 z-30 bg-gov-900/95 backdrop-blur-md text-white border-b-2 border-amber-500 shadow-sm">
+          <div className="max-w-5xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+            <GovBrandHeader
+              subtitle={t('govSubtitle')}
+              title={t('govTitle')}
+              officeTitle={t('ceoOffice')}
+              variant="dark"
+            />
 
             <div className="flex items-center gap-2 flex-shrink-0">
               <span

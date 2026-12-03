@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Bell, Power, RefreshCw, CheckCircle2, XCircle, Clock } from 'lucide-react';
-import { ZpLogo } from '../common/ZpLogo';
+import { Bell, LogOut, RefreshCw, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { NationalEmblem, ZpLogo } from '../common/ZpLogo';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -74,17 +74,18 @@ export const AdminHeader = () => {
   ].slice(0, 5);
 
   return (
-    <header className="no-print sticky top-0 z-20 bg-white border-b border-slate-200">
+    <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs transition-all duration-200">
       <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
-        {/* Left: Mobile Brand or Desktop Page Title */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <NavLink to="/admin/dashboard" className="flex lg:hidden items-center gap-2 min-w-0">
-            <ZpLogo size={32} className="flex-shrink-0" />
+        {/* Left: Mobile Dual Emblem + Zilla Parishad Brand or Desktop Title */}
+        <div className="flex items-center gap-2 min-w-0">
+          <NavLink to="/admin/dashboard" className="flex lg:hidden items-center gap-1.5 sm:gap-2 min-w-0">
+            <NationalEmblem height={26} variant="light" />
+            <ZpLogo size={32} className="ring-1 ring-slate-200 bg-white" />
             <div className="min-w-0 leading-tight">
               <span className="text-xs sm:text-sm font-bold text-gov-900 block truncate">
                 {t('govTitle')}
               </span>
-              <span className="text-[11px] text-slate-500 block truncate">{getPageTitle()}</span>
+              <span className="text-[10px] text-slate-500 block truncate">{getPageTitle()}</span>
             </div>
           </NavLink>
 
@@ -117,7 +118,7 @@ export const AdminHeader = () => {
             type="button"
             onClick={handleManualRefresh}
             aria-label={t('permRecheckBtn')}
-            className="min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer flex items-center justify-center"
+            className="min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-slate-50 active:scale-95 text-slate-600 transition-all duration-150 cursor-pointer flex items-center justify-center"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-gov-700' : ''}`} />
           </button>
@@ -128,7 +129,7 @@ export const AdminHeader = () => {
               type="button"
               onClick={() => setShowNotifications((prev) => !prev)}
               aria-label={t('recentActivity')}
-              className="min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors relative cursor-pointer flex items-center justify-center"
+              className="min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-slate-50 active:scale-95 text-slate-600 transition-all duration-150 relative cursor-pointer flex items-center justify-center"
             >
               <Bell className="w-4 h-4" />
               {activeQueue.length > 0 && (
@@ -180,9 +181,9 @@ export const AdminHeader = () => {
             type="button"
             title={t('logoutBtn')}
             aria-label={t('logoutBtn')}
-            className="lg:hidden min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-700 transition-colors cursor-pointer flex items-center justify-center"
+            className="lg:hidden min-h-[38px] min-w-[38px] p-2 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-600 text-rose-700 hover:text-white active:scale-95 transition-all duration-150 cursor-pointer flex items-center justify-center"
           >
-            <Power className="w-4 h-4" />
+            <LogOut className="w-4 h-4 rtl:rotate-180" />
           </button>
         </div>
       </div>

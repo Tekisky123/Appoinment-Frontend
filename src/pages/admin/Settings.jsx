@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { QrCode, Clock, Printer, ExternalLink, Download, Save } from 'lucide-react';
 import { OfficeStatusToggle } from '../../components/admin/OfficeStatusToggle';
-import { ZpLogo } from '../../components/common/ZpLogo';
+import { GovBrandHeader } from '../../components/common/ZpLogo';
 import { QrCodeCanvas } from '../../components/common/QrCodeCanvas';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -258,14 +258,13 @@ export const Settings = () => {
             </div>
 
             <div className="p-4 sm:p-6 bg-slate-50 rounded-xl border border-slate-200 text-center space-y-4">
-              <div className="flex items-center justify-center gap-2.5">
-                <ZpLogo size={36} />
-                <div className="text-left leading-tight">
-                  <span className="text-xs font-bold text-gov-900 block">
-                    {t('govTitle')}
-                  </span>
-                  <span className="text-[11px] text-amber-700 font-semibold">{t('ceoOffice')}</span>
-                </div>
+              <div className="flex items-center justify-center">
+                <GovBrandHeader
+                  subtitle={t('govSubtitle')}
+                  title={t('govTitle')}
+                  officeTitle={t('ceoOffice')}
+                  variant="light"
+                />
               </div>
 
               <div className="inline-block p-3 bg-white rounded-xl border border-slate-200 shadow-sm">

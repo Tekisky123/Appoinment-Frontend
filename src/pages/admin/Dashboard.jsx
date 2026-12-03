@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { QrCode, Users, ArrowUpRight, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { OfficeStatusToggle } from '../../components/admin/OfficeStatusToggle';
 import { DashboardStats } from '../../components/admin/DashboardStats';
 import { useQueue } from '../../context/QueueContext';
@@ -9,7 +9,7 @@ import { getReasonLabel } from '../../data/nandedOptions';
 import { formatTime12h } from '../../utils/timeUtils';
 
 export const Dashboard = () => {
-  const { history, officeCode, isOnline, loadDashboardOverview } = useQueue();
+  const { history, loadDashboardOverview } = useQueue();
   const { t, language } = useLanguage();
 
   React.useEffect(() => {
@@ -33,54 +33,8 @@ export const Dashboard = () => {
           <DashboardStats />
         </div>
 
-        {/* Right Rail */}
-        <div className="lg:col-span-4 space-y-5">
-          {/* Quick Links */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-            <Link
-              to={`/appointment/${officeCode}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-white p-4 rounded-xl border border-slate-200 shadow-gov hover:border-gov-400 transition-colors flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex-shrink-0">
-                  <QrCode className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-sm font-semibold text-slate-900 block truncate">
-                    {t('quickQrAccess')}
-                  </span>
-                  <span className="text-xs text-slate-500 block truncate">
-                    {isOnline ? t('officeOnline') : t('officeOffline')}
-                  </span>
-                </div>
-              </div>
-              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-gov-900 flex-shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/appointments"
-              className="bg-white p-4 rounded-xl border border-slate-200 shadow-gov hover:border-gov-400 transition-colors flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 rounded-lg bg-gov-50 border border-gov-200 text-gov-800 flex-shrink-0">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-sm font-semibold text-slate-900 block truncate">
-                    {t('navQueue')}
-                  </span>
-                  <span className="text-xs text-slate-500 block truncate">
-                    {t('manageQueueDesc')}
-                  </span>
-                </div>
-              </div>
-              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-gov-900 flex-shrink-0" />
-            </Link>
-          </div>
-
-          {/* Recent Activity */}
+        {/* Recent Activity */}
+        <div className="lg:col-span-4">
           <section className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-gov">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-xs font-semibold text-slate-600">
@@ -94,7 +48,7 @@ export const Dashboard = () => {
               </Link>
             </div>
 
-            <div className="divide-y divide-slate-100 mt-1 max-h-[360px] overflow-y-auto no-scrollbar">
+            <div className="divide-y divide-slate-100 mt-1 max-h-[380px] overflow-y-auto no-scrollbar">
               {recentLogs.length > 0 ? (
                 recentLogs.map((item) => {
                   const isCompleted = item.status === 'COMPLETED';

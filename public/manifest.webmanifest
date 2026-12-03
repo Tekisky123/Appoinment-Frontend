@@ -1,7 +1,7 @@
 {
   "name": "Zilla Parishad CEO Queue Management",
   "short_name": "ZP Queue",
-  "description": "Digital Appointment and FIFO Queue Management System for Zilla Parishad CEO Office Nanded",
+  "description": "Digital Appointment & Queue System for Zilla Parishad CEO Office Nanded",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -35,32 +35,32 @@
       "purpose": "maskable"
     },
     {
-      "src": "/zp-logo.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/zp-logo.png",
+      "sizes": "501x498",
+      "type": "image/png"
     }
   ],
   "shortcuts": [
     {
       "name": "Admin Dashboard",
       "short_name": "Dashboard",
-      "description": "Open CEO Office Queue Management Dashboard",
+      "description": "Open CEO Office Queue Dashboard",
       "url": "/admin/dashboard",
-      "icons": [{ "src": "/zp-logo.svg", "sizes": "any" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Active Queue",
       "short_name": "Appointments",
-      "description": "View live FIFO appointment queue",
+      "description": "View active appointment queue",
       "url": "/admin/appointments",
-      "icons": [{ "src": "/zp-logo.svg", "sizes": "any" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Book Appointment",
       "short_name": "Register",
-      "description": "Scan QR / Register Token",
+      "description": "Register appointment token",
       "url": "/appointment/zp-ceo-nanded",
-      "icons": [{ "src": "/zp-logo.svg", "sizes": "any" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

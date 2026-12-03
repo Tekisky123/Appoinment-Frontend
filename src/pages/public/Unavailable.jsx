@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AlertOctagon, RotateCw, Clock, PhoneCall } from 'lucide-react';
-import { ZpLogo } from '../../components/common/ZpLogo';
+import { GovBrandHeader } from '../../components/common/ZpLogo';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { ToastNotification } from '../../components/common/ToastNotification';
 import { useQueue } from '../../context/QueueContext';
@@ -44,19 +44,14 @@ export const Unavailable = () => {
       <div>
         <ToastNotification />
 
-        <header className="bg-gov-900 text-white border-b-2 border-amber-500">
-          <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <ZpLogo size={36} className="rounded-full bg-white/10 p-0.5 flex-shrink-0" />
-              <div className="leading-tight min-w-0">
-                <span className="text-sm font-bold text-white block truncate">
-                  {t('govTitle')}
-                </span>
-                <span className="text-xs text-amber-300 font-medium block truncate">
-                  {t('ceoOffice')}
-                </span>
-              </div>
-            </div>
+        <header className="sticky top-0 z-30 bg-gov-900/95 backdrop-blur-md text-white border-b-2 border-amber-500 shadow-sm">
+          <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+            <GovBrandHeader
+              subtitle={t('govSubtitle')}
+              title={t('govTitle')}
+              officeTitle={t('ceoOffice')}
+              variant="dark"
+            />
             <LanguageSwitcher variant="dark" />
           </div>
         </header>
