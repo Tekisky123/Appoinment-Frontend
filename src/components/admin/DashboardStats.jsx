@@ -113,13 +113,6 @@ export const DashboardStats = () => {
               {t('currentlyServing')}
             </h3>
           </div>
-          <Link
-            to="/admin/appointments"
-            className="text-xs font-medium text-amber-300 hover:text-white inline-flex items-center gap-1 transition-colors flex-shrink-0"
-          >
-            <span>{t('viewFullQueue')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
 
         {currentServing ? (
