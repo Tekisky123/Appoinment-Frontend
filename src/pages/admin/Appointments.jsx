@@ -187,7 +187,7 @@ export const Appointments = () => {
             })}
           </div>
 
-          {filteredQueue.length > QUEUE_PAGE_SIZE && (
+          {filteredQueue.length > 0 && (
             <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-gov">
               <Pagination
                 currentPage={safePage}

@@ -9,7 +9,7 @@ export const Pagination = ({
   className = ''
 }) => {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  if (totalItems <= pageSize || totalPages <= 1) return null;
+  if (!totalItems || totalItems <= 0) return null;
 
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
   const startItem = (safePage - 1) * pageSize + 1;

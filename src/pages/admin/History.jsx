@@ -174,7 +174,7 @@ export const History = () => {
       {/* Table + Pagination */}
       <HistoryTable records={paginatedRecords} />
 
-      {records.length > HISTORY_PAGE_SIZE && (
+      {records.length > 0 && (
         <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-gov">
           <Pagination
             currentPage={safePage}
