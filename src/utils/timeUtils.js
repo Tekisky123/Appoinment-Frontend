@@ -30,6 +30,13 @@ export function formatTime12h(date, _language = 'en') {
   }
 }
 
+const resolveLocale = (language = 'mr') => {
+  if (language === 'mr') return 'mr-IN';
+  if (language === 'hi') return 'hi-IN';
+  if (language === 'ur') return 'ur-IN';
+  return 'en-IN';
+};
+
 // Format full date & time for display
 export function formatDateTime(dateString, language = 'en') {
   if (!dateString) return '-';
@@ -45,7 +52,7 @@ export function formatDateTime(dateString, language = 'en') {
     minute: '2-digit',
     hour12: true
   };
-  return d.toLocaleString(language === 'mr' ? 'mr-IN' : 'en-IN', options);
+  return d.toLocaleString(resolveLocale(language), options);
 }
 
 // Format short date (DD/MM/YYYY)
@@ -74,7 +81,7 @@ export function getLiveTimeString(date = new Date()) {
  * Returns formatted live current date string e.g. "30 Nov 2026"
  */
 export function getLiveDateString(date = new Date(), language = 'en') {
-  return new Intl.DateTimeFormat(language === 'mr' ? 'mr-IN' : 'en-IN', {
+  return new Intl.DateTimeFormat(resolveLocale(language), {
     timeZone: TIMEZONE,
     day: 'numeric',
     month: 'short',

@@ -5,6 +5,7 @@ import { OfficeStatusToggle } from '../../components/admin/OfficeStatusToggle';
 import { DashboardStats } from '../../components/admin/DashboardStats';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getReasonLabel } from '../../data/nandedOptions';
 import { formatTime12h } from '../../utils/timeUtils';
 
 export const Dashboard = () => {
@@ -42,54 +43,54 @@ export const Dashboard = () => {
               rel="noopener noreferrer"
               className="bg-white p-4 rounded-xl border border-slate-200 shadow-gov hover:border-gov-400 transition-colors flex items-center justify-between group"
             >
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-700">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex-shrink-0">
                   <QrCode className="w-5 h-5" />
                 </div>
-                <div>
-                  <span className="text-sm font-semibold text-slate-900 block">
+                <div className="min-w-0">
+                  <span className="text-sm font-semibold text-slate-900 block truncate">
                     {t('quickQrAccess')}
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-500 block truncate">
                     {isOnline ? t('officeOnline') : t('officeOffline')}
                   </span>
                 </div>
               </div>
-              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-gov-900" />
+              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-gov-900 flex-shrink-0" />
             </Link>
 
             <Link
               to="/admin/appointments"
               className="bg-white p-4 rounded-xl border border-slate-200 shadow-gov hover:border-gov-400 transition-colors flex items-center justify-between group"
             >
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-gov-50 border border-gov-200 text-gov-800">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-lg bg-gov-50 border border-gov-200 text-gov-800 flex-shrink-0">
                   <Users className="w-5 h-5" />
                 </div>
-                <div>
-                  <span className="text-sm font-semibold text-slate-900 block">
+                <div className="min-w-0">
+                  <span className="text-sm font-semibold text-slate-900 block truncate">
                     {t('navQueue')}
                   </span>
-                  <span className="text-xs text-slate-500">
-                    {language === 'mr' ? 'रांग व्यवस्थापन व नोंदणी' : 'Manage live FIFO queue'}
+                  <span className="text-xs text-slate-500 block truncate">
+                    {t('manageQueueDesc')}
                   </span>
                 </div>
               </div>
-              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-gov-900" />
+              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-gov-900 flex-shrink-0" />
             </Link>
           </div>
 
           {/* Recent Activity */}
           <section className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-gov">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <h3 className="text-xs font-semibold text-slate-600">
                 {t('recentActivity')}
               </h3>
               <Link
                 to="/admin/history"
                 className="text-xs font-semibold text-gov-700 hover:text-gov-900"
               >
-                {t('filterAll')} →
+                {t('filterAll')}
               </Link>
             </div>
 
@@ -125,7 +126,9 @@ export const Dashboard = () => {
                           <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
                             {item.applicantName}
                           </p>
-                          <p className="text-[11px] text-slate-500 truncate">{item.reason}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {getReasonLabel(item.reason, language)}
+                          </p>
                         </div>
                       </div>
 
@@ -149,8 +152,11 @@ export const Dashboard = () => {
                             ? t('statusExpired')
                             : t('statusRejected')}
                         </span>
-                        <span className="text-[11px] text-slate-400 block mt-0.5 tabular-nums">
-                          {formatTime12h(item.completedAt || item.rejectedAt || item.rescheduledAt || item.expiredAt, language)}
+                        <span dir="ltr" className="text-[11px] text-slate-400 block mt-0.5 tabular-nums">
+                          {formatTime12h(
+                            item.completedAt || item.rejectedAt || item.rescheduledAt || item.expiredAt,
+                            language
+                          )}
                         </span>
                       </div>
                     </div>

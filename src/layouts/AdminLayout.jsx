@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, Navigate, NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -9,6 +9,7 @@ import {
   Power,
   ShieldCheck
 } from 'lucide-react';
+import { authService } from '../api';
 import { useQueue } from '../context/QueueContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AdminHeader } from '../components/admin/AdminHeader';
@@ -19,10 +20,45 @@ import { ZpLogo } from '../components/common/ZpLogo';
 
 export const AdminLayout = () => {
   const { adminUser, adminToken, activeQueue, officeCode, logout } = useQueue();
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
+  const [verifiedToken, setVerifiedToken] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    if (!adminToken) return undefined;
+
+    authService
+      .getCurrentUser()
+      .then((res) => {
+        if (!active) return;
+        if (res && res.success && res.user) {
+          setVerifiedToken(adminToken);
+        } else {
+          logout();
+        }
+      })
+      .catch(() => {
+        if (active) {
+          logout();
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [adminToken, logout]);
 
   if (!adminUser || !adminToken) {
     return <Navigate to="/admin/login" replace />;
+  }
+
+  if (verifiedToken !== adminToken) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-8 h-8 border-2 border-gov-800 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-sm font-medium text-slate-600">{t('checkingSession')}</p>
+      </div>
+    );
   }
 
   const navLinks = [
@@ -38,9 +74,9 @@ export const AdminLayout = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex antialiased">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-slate-50 flex antialiased overflow-x-hidden">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 z-30">
+      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:start-0 bg-white border-e border-slate-200 z-30">
         {/* Brand */}
         <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200 bg-gov-900 text-white">
           <ZpLogo size={34} className="rounded-full bg-white/10 p-0.5 flex-shrink-0" />
@@ -124,12 +160,12 @@ export const AdminLayout = () => {
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className="flex-1 flex flex-col min-w-0 lg:ps-64">
         <NetworkBanner />
         <AdminHeader />
         <ToastNotification />
 
-        <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 pb-24 lg:pb-8">
+        <main className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 pb-24 lg:pb-8">
           <Outlet />
         </main>
 

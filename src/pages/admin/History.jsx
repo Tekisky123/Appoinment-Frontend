@@ -7,7 +7,7 @@ import { historyService } from '../../api';
 
 export const History = () => {
   const { history: contextHistory, officeCode } = useQueue();
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -106,18 +106,14 @@ export const History = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Header */}
       <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-gov flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base sm:text-lg font-bold text-slate-900 font-devanagari">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900">
             {t('historyTitle')}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {language === 'mr'
-              ? 'पूर्ण, नाकारलेल्या व मुदत संपलेल्या सर्व भेटींच्या अधिकृत नोंदी'
-              : 'Audit log of all completed, rejected, and expired appointments'}
-          </p>
+          <p className="text-xs text-slate-500 mt-0.5">{t('historySubtitle')}</p>
         </div>
 
         <div className="self-start sm:self-auto bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 flex items-center gap-2">
@@ -125,7 +121,7 @@ export const History = () => {
             <span className="w-3 h-3 border-2 border-gov-700 border-t-transparent rounded-full animate-spin" />
           )}
           <span className="text-xs font-semibold text-slate-700 tabular-nums">
-            {records.length} {language === 'mr' ? 'नोंदी' : 'Records'}
+            {records.length} {t('recordsUnit')}
           </span>
         </div>
       </div>

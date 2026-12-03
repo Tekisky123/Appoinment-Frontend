@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { DEFAULT_LANGUAGE, translate } from '../../lang';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -22,16 +23,26 @@ export class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      let lang = DEFAULT_LANGUAGE;
+      try {
+        lang = localStorage.getItem('zp_language') || DEFAULT_LANGUAGE;
+      } catch {
+        lang = DEFAULT_LANGUAGE;
+      }
+
       return (
-        <div className="min-h-[220px] p-6 bg-white rounded-md border border-red-300 flex flex-col items-center justify-center text-center my-4">
+        <div
+          dir={lang === 'ur' ? 'rtl' : 'ltr'}
+          className="min-h-[220px] p-6 bg-white rounded-md border border-red-300 flex flex-col items-center justify-center text-center my-4"
+        >
           <div className="w-11 h-11 rounded bg-red-50 border border-red-200 text-red-700 flex items-center justify-center mb-3">
             <AlertTriangle className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h3 className="text-base font-bold text-slate-900 font-devanagari">
-            घटक लोड करताना तांत्रिक त्रुटी आली (Component Error)
+          <h3 className="text-base font-bold text-slate-900">
+            {translate(lang, 'errorBoundaryTitle')}
           </h3>
           <p className="text-sm text-slate-700 max-w-md mt-1 leading-relaxed">
-            डॅशबोर्ड डेटा लोड करताना समस्या आली आहे. कृपया पृष्ठ रीफ्रेश करा किंवा पुन्हा प्रयत्न करा.
+            {translate(lang, 'errorBoundaryDesc')}
           </p>
           <button
             type="button"
@@ -39,7 +50,7 @@ export class ErrorBoundary extends React.Component {
             className="mt-4 min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded flex items-center gap-2 transition-colors cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            <span>पुन्हा लोड करा (Reload)</span>
+            <span>{translate(lang, 'reloadBtn')}</span>
           </button>
         </div>
       );

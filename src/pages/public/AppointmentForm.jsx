@@ -24,7 +24,12 @@ import { ToastNotification } from '../../components/common/ToastNotification';
 import { PermissionGateModal } from '../../components/common/PermissionGateModal';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { NANDED_TALUKAS, APPOINTMENT_REASONS } from '../../data/nandedOptions';
+import {
+  NANDED_TALUKAS,
+  APPOINTMENT_REASONS,
+  getTalukaLabel,
+  getReasonLabel
+} from '../../data/nandedOptions';
 import { appointmentService } from '../../api';
 import {
   formatDateTime,
@@ -36,7 +41,8 @@ import {
   isAudioUnlocked,
   areCompulsoryPermissionsReady,
   requestCompulsoryPermissions,
-  getStoredPushSubscription
+  getStoredPushSubscription,
+  watchNotificationPermission
 } from '../../utils/alertHelper';
 
 const createClientRequestId = () => {
@@ -44,6 +50,21 @@ const createClientRequestId = () => {
     return crypto.randomUUID();
   }
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const getStatusLabelKey = (status) => {
+  switch (status) {
+    case 'COMPLETED':
+      return 'statusCompleted';
+    case 'REJECTED':
+      return 'statusRejected';
+    case 'RESCHEDULED':
+      return 'statusRescheduled';
+    case 'EXPIRED':
+      return 'statusExpired';
+    default:
+      return 'statusActive';
+  }
 };
 
 export const AppointmentForm = () => {
@@ -59,7 +80,7 @@ export const AppointmentForm = () => {
     isNetworkOnline,
     showToast
   } = useQueue();
-  const { t, language } = useLanguage();
+  const { t, language, isRtl } = useLanguage();
 
   const [activeTab, setActiveTab] = useState('book'); // 'book' | 'track'
 
@@ -74,14 +95,41 @@ export const AppointmentForm = () => {
   const [permissionError, setPermissionError] = useState('');
   const [isRequestingPerm, setIsRequestingPerm] = useState(false);
 
-  // Continuously enforce permission gate popup on 'book' tab when office is online and permissions not granted
+  // Watch browser notification permission changes live (even if previously blocked)
+  useEffect(() => {
+    return watchNotificationPermission((nextPerm) => {
+      setNotifPermission(nextPerm);
+      if (nextPerm === 'granted') {
+        setPermissionError('');
+      }
+    });
+  }, []);
+
+  // Re-sync permission state when user switches back from phone/browser settings
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNotifPermission(getNotificationPermissionState());
+        setSoundReady(isAudioUnlocked());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  const permissionsGranted =
+    (notifPermission === 'granted' || notifPermission === 'unsupported') &&
+    soundReady &&
+    areCompulsoryPermissionsReady();
+
+  // Continuously enforce permission popup whenever permissions are missing or blocked
   const needsPermissionGate =
     officeStatusLoaded &&
     isOnline &&
     activeTab === 'book' &&
-    !areCompulsoryPermissionsReady();
+    (!permissionsGranted || notifPermission === 'denied');
 
-  // Redirect if office is verified offline (only when on 'book' tab)
+  // Redirect if office is closed
   useEffect(() => {
     if (officeStatusLoaded && !isOnline && activeTab === 'book') {
       navigate(`/appointment/${resolvedOffice}/unavailable`, { replace: true });
@@ -102,12 +150,19 @@ export const AppointmentForm = () => {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Token Tracker State
+  // Status Tracker State
   const [trackId, setTrackId] = useState('');
   const [trackResult, setTrackResult] = useState(null);
   const [trackClockOffsetMs, setTrackClockOffsetMs] = useState(0);
   const [trackError, setTrackError] = useState('');
   const [isTracking, setIsTracking] = useState(false);
+  const [tickNow, setTickNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!trackResult || trackResult.status !== 'ACTIVE') return;
+    const timer = setInterval(() => setTickNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [trackResult]);
 
   const handleEnableCompulsoryAlerts = async () => {
     if (isRequestingPerm) return false;
@@ -122,24 +177,13 @@ export const AppointmentForm = () => {
       }
 
       if (!result.ok) {
-        const msg =
-          result.permission === 'denied'
-            ? language === 'mr'
-              ? 'नोटिफिकेशन परवानगी नाकारली आहे. कृपया ब्राउझरच्या Site Settings मधून Notifications Allow करा.'
-              : 'Notifications are blocked. Please enable Notifications in your browser Site Settings to continue.'
-            : language === 'mr'
-              ? 'अर्ज सादर करण्यासाठी नोटिफिकेशन व अलर्ट ध्वनी परवानगी अनिवार्य आहे.'
-              : 'Notification & alert sound permission is compulsory before submitting.';
-        setPermissionError(msg);
+        setPermissionError(
+          result.permission === 'denied' ? t('permBlockedSteps') : t('permRequiredErr')
+        );
         return false;
       }
 
-      showToast(
-        language === 'mr'
-          ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी सक्रिय झाली.'
-          : 'Notifications and alert sound enabled.',
-        'success'
-      );
+      showToast(t('permReadyBanner'), 'success');
       return true;
     } finally {
       setIsRequestingPerm(false);
@@ -165,10 +209,7 @@ export const AppointmentForm = () => {
     }
 
     if (!formData.details.trim() || formData.details.trim().length < 5) {
-      errs.details =
-        language === 'mr'
-          ? 'कृपया समस्येचे किमान ५ अक्षरांचे सविस्तर वर्णन लिहा.'
-          : 'Please provide at least 5 characters describing your issue.';
+      errs.details = t('errDetailsRequired');
     }
 
     if (!formData.location.trim() || formData.location.trim().length < 2) {
@@ -182,7 +223,6 @@ export const AppointmentForm = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Synchronous double-click / multi-tap guard
     if (submitLockRef.current || isSubmitting) return;
 
     if (!isOnline) {
@@ -192,7 +232,6 @@ export const AppointmentForm = () => {
 
     if (!validate()) return;
 
-    // Compulsory permission check before submitting form
     if (!areCompulsoryPermissionsReady()) {
       const granted = await handleEnableCompulsoryAlerts();
       if (!granted) return;
@@ -209,8 +248,8 @@ export const AppointmentForm = () => {
           ? formData.customReason.trim()
           : selectedReason?.[language] || selectedReason?.mr || formData.reason;
 
-      const talukaPrefix = language === 'mr' ? 'ता.' : 'Tal.';
-      const combinedLocation = `${formData.location.trim()} (${talukaPrefix} ${formData.taluka})`;
+      const talukaName = getTalukaLabel(formData.taluka, language);
+      const combinedLocation = `${formData.location.trim()} (${talukaName})`;
 
       const newAppointment = await submitAppointment({
         applicantName: formData.applicantName.trim(),
@@ -227,7 +266,7 @@ export const AppointmentForm = () => {
 
       const appId = newAppointment.appointmentId || newAppointment.id;
       if (latestSub && appId) {
-        await appointmentService.subscribePush(appId, latestSub).catch(() => { });
+        await appointmentService.subscribePush(appId, latestSub).catch(() => {});
       }
 
       const tokenParam = newAppointment.trackingToken
@@ -239,14 +278,13 @@ export const AppointmentForm = () => {
         replace: true
       });
     } catch (err) {
-      // Allow retry only on error
       submitLockRef.current = false;
       setIsSubmitting(false);
 
       if (err.code === 'OFFICE_OFFLINE' || err.status === 403) {
         navigate(`/appointment/${resolvedOffice}/unavailable`, { replace: true });
       } else {
-        showToast(err.message || 'Unable to register appointment.', 'error');
+        showToast(err.message || t('permRequiredErr'), 'error');
       }
     }
   };
@@ -268,7 +306,7 @@ export const AppointmentForm = () => {
         setTrackResult(res);
       }
     } catch (err) {
-      setTrackError(err.message || 'Appointment ID not found.');
+      setTrackError(err.message || t('detailsNotFound'));
     } finally {
       setIsTracking(false);
     }
@@ -280,34 +318,34 @@ export const AppointmentForm = () => {
     clientRequestIdRef.current = createClientRequestId();
   };
 
-  const allPermissionsGranted = areCompulsoryPermissionsReady();
-
   if (!officeStatusLoaded) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-sm w-full text-center space-y-3 shadow-gov">
           <div className="w-8 h-8 border-2 border-gov-900 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs sm:text-sm font-medium text-slate-600">
-            {language === 'mr' ? 'कार्यालय स्थिती तपासली जात आहे...' : 'Checking office availability...'}
-          </p>
+          <p className="text-sm font-medium text-slate-600">{t('checkingOffice')}</p>
         </div>
       </div>
     );
   }
 
+  void tickNow;
   const trackedCountdown =
     trackResult && trackResult.status === 'ACTIVE'
       ? computeClientWaitCountdown({
-        queuePosition: trackResult.queuePosition,
-        servingStartedAt: trackResult.servingStartedAt,
-        slotDurationMinutes: trackResult.slotDurationMinutes || slotDuration,
-        clockOffsetMs: trackClockOffsetMs
-      })
+          queuePosition: trackResult.queuePosition,
+          servingStartedAt: trackResult.servingStartedAt,
+          slotDurationMinutes: trackResult.slotDurationMinutes || slotDuration,
+          clockOffsetMs: trackClockOffsetMs
+        })
       : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between pb-safe">
-      {/* Continuous Compulsory Permission Popup when permissions are not enabled */}
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="min-h-screen bg-slate-50 flex flex-col justify-between pb-safe overflow-x-hidden"
+    >
+      {/* Continuous Compulsory Permission Popup */}
       <PermissionGateModal
         isOpen={needsPermissionGate}
         notifPermission={notifPermission}
@@ -323,25 +361,26 @@ export const AppointmentForm = () => {
 
         {/* Official Masthead Header */}
         <header className="bg-gov-900 text-white border-b-2 border-amber-500">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <ZpLogo size={40} className="rounded-full bg-white/10 p-0.5 flex-shrink-0" />
+          <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <ZpLogo size={36} className="rounded-full bg-white/10 p-0.5 flex-shrink-0 sm:w-10 sm:h-10" />
               <div className="min-w-0 leading-tight">
-                <p className="text-[11px] font-medium text-amber-300 uppercase tracking-wider truncate">
+                <p className="text-[11px] font-medium text-amber-300 truncate">
                   {t('govSubtitle')}
                 </p>
-                <h1 className="text-sm sm:text-base font-bold text-white font-devanagari truncate">
+                <h1 className="text-sm sm:text-base font-bold text-white truncate">
                   {t('govTitle')} — {t('ceoOffice')}
                 </h1>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-shrink-0">
+            <div className="flex items-center gap-2 flex-shrink-0">
               <span
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${isOnline
-                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                  : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                  }`}
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
+                  isOnline
+                    ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                    : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+                }`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-rose-400'}`} />
                 {isOnline ? t('officeOnline') : t('officeOffline')}
@@ -353,39 +392,41 @@ export const AppointmentForm = () => {
 
         {/* Sub-navigation Tabs */}
         <div className="bg-white border-b border-slate-200">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-1">
+          <div className="max-w-5xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-3">
+            <div className="grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('book')}
-                className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'book'
-                  ? 'border-gov-900 text-gov-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
+                className={`min-h-[44px] px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer text-center ${
+                  activeTab === 'book'
+                    ? 'border-gov-900 text-gov-900'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
               >
                 {t('tabBookToken')}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('track')}
-                className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'track'
-                  ? 'border-gov-900 text-gov-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
+                className={`min-h-[44px] px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer text-center ${
+                  activeTab === 'track'
+                    ? 'border-gov-900 text-gov-900'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
               >
                 {t('tabTrackToken')}
               </button>
             </div>
 
-            <div className="hidden md:flex items-center gap-4 text-xs text-slate-500">
+            <div className="hidden md:flex items-center gap-4 text-xs text-slate-500 flex-shrink-0">
               <span className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-slate-400" />
                 <span className="tabular-nums">
-                  {slotDuration} {t('minutes')} / {language === 'mr' ? 'भेट' : 'slot'}
+                  {slotDuration} {t('minutes')}
                 </span>
               </span>
               {officeSettings.helpline && (
-                <span className="flex items-center gap-1.5">
+                <span dir="ltr" className="flex items-center gap-1.5">
                   <PhoneCall className="w-3.5 h-3.5 text-slate-400" />
                   <span className="tabular-nums">{officeSettings.helpline}</span>
                 </span>
@@ -396,43 +437,42 @@ export const AppointmentForm = () => {
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8">
         {activeTab === 'track' ? (
           <div className="max-w-xl mx-auto space-y-5">
-            <div className="bg-white rounded-xl border border-slate-200 shadow-gov p-5 sm:p-6 space-y-4">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-gov p-4 sm:p-6 space-y-4">
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 font-devanagari">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
                   {t('tabTrackToken')}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  {language === 'mr'
-                    ? 'आपला नोंदणी क्रमांक प्रविष्ट करून थेट रांग क्रमांक व प्रतीक्षा वेळ पहा.'
-                    : 'Enter your Appointment ID to view live queue position and remaining wait countdown.'}
+                  {t('trackSubtitle')}
                 </p>
               </div>
 
               <form onSubmit={handleTrackSearch} className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
+                    dir="ltr"
                     value={trackId}
                     onChange={(e) => setTrackId(e.target.value.toUpperCase())}
                     placeholder={t('trackPlaceholder')}
-                    className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono uppercase bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm font-mono uppercase bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={isTracking || !trackId.trim()}
-                  className="px-5 py-2.5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 py-2.5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
                 >
                   {isTracking ? '...' : t('trackBtn')}
                 </button>
               </form>
 
               {trackError && (
-                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-700 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{trackError}</span>
                 </div>
@@ -440,26 +480,27 @@ export const AppointmentForm = () => {
 
               {trackResult && (
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
+                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[11px] text-slate-500 font-semibold block">
                         {t('appointmentIdLabel')}
                       </span>
-                      <span className="font-mono font-bold text-gov-900 text-sm">
+                      <span dir="ltr" className="font-mono font-bold text-gov-900 text-sm inline-block">
                         {trackResult.appointmentId}
                       </span>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold ${trackResult.status === 'ACTIVE'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : trackResult.status === 'COMPLETED'
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold flex-shrink-0 ${
+                        trackResult.status === 'ACTIVE'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : trackResult.status === 'COMPLETED'
                           ? 'bg-blue-50 text-blue-700 border border-blue-200'
                           : trackResult.status === 'REJECTED'
-                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}
                     >
-                      {trackResult.status}
+                      {t(getStatusLabelKey(trackResult.status))}
                     </span>
                   </div>
 
@@ -467,26 +508,25 @@ export const AppointmentForm = () => {
                     {trackResult.status === 'ACTIVE' && (
                       <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-gov-50 border border-gov-200">
                         <div>
-                          <span className="text-[11px] text-slate-500 block">{t('liveQueuePositionLabel')}</span>
-                          <span className="text-2xl font-bold font-mono text-gov-900 tabular-nums">
+                          <span className="text-[11px] text-slate-500 block">
+                            {t('liveQueuePositionLabel')}
+                          </span>
+                          <span dir="ltr" className="text-2xl font-bold font-mono text-gov-900 tabular-nums inline-block">
                             #{trackResult.queuePosition}
                           </span>
                         </div>
                         <div>
                           <span className="text-[11px] text-slate-500 block">
                             {trackResult.queuePosition === 1
-                              ? language === 'mr'
-                                ? 'सध्याची स्थिती'
-                                : 'Status'
-                              : language === 'mr'
-                                ? 'अंदाजित प्रतीक्षा'
-                                : 'Wait Countdown'}
+                              ? t('currentStatusLabel')
+                              : t('waitingCountdownLabel')}
                           </span>
-                          <span className="text-lg font-bold font-mono text-gov-900 tabular-nums">
+                          <span
+                            dir={trackResult.queuePosition === 1 ? undefined : 'ltr'}
+                            className="text-base sm:text-lg font-bold font-mono text-gov-900 tabular-nums inline-block"
+                          >
                             {trackResult.queuePosition === 1
-                              ? language === 'mr'
-                                ? 'आता तुमचा नंबर'
-                                : 'Your Turn Now'
+                              ? t('yourTurnNowBadge')
                               : formatCountdownMMSS(trackedCountdown?.waitSeconds || 0)}
                           </span>
                         </div>
@@ -494,13 +534,15 @@ export const AppointmentForm = () => {
                     )}
 
                     <div className="space-y-1.5 text-xs">
-                      <div className="flex justify-between py-1 border-b border-slate-100">
+                      <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100">
                         <span className="text-slate-500">{t('reasonPurpose')}</span>
-                        <span className="font-medium text-slate-800 text-right">{trackResult.reason}</span>
+                        <span className="font-medium text-slate-800 text-right">
+                          {getReasonLabel(trackResult.reason, language)}
+                        </span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-slate-100">
+                      <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100">
                         <span className="text-slate-500">{t('submissionTime')}</span>
-                        <span className="font-medium text-slate-800">
+                        <span dir="ltr" className="font-medium text-slate-800 tabular-nums">
                           {formatDateTime(trackResult.submittedAt, language)}
                         </span>
                       </div>
@@ -515,11 +557,15 @@ export const AppointmentForm = () => {
                     <button
                       type="button"
                       onClick={() =>
-                        navigate(`/appointment/${resolvedOffice}/success?id=${encodeURIComponent(trackResult.appointmentId)}`)
+                        navigate(
+                          `/appointment/${resolvedOffice}/success?id=${encodeURIComponent(
+                            trackResult.appointmentId
+                          )}`
+                        )
                       }
-                      className="w-full py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                      className="w-full min-h-[44px] py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 transition-colors cursor-pointer"
                     >
-                      {language === 'mr' ? 'स्थिती पान उघडा →' : 'Open Live Status Page →'}
+                      {t('openStatusPage')}
                     </button>
                   </div>
                 </div>
@@ -527,108 +573,20 @@ export const AppointmentForm = () => {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column: Office Overview & Guidelines */}
-            <aside className="lg:col-span-5 space-y-4">
-              <div className="bg-white rounded-xl border border-slate-200 shadow-gov p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                    {t('acceptingAppointments')}
-                  </span>
-                  <span className="text-xs font-mono text-slate-500 tabular-nums">
-                    {officeSettings.activeQueueCount ?? 0} {language === 'mr' ? 'प्रलंबित' : 'in queue'}
-                  </span>
-                </div>
-
-                <div>
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-devanagari leading-snug">
-                    {t('publicFormTitle')}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-1.5">
-                    {t('publicFormSubtitle')}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <span className="text-[11px] font-medium text-slate-500 block">
-                      {language === 'mr' ? 'प्रत्येक भेट कालावधी' : 'Slot Duration'}
-                    </span>
-                    <span className="text-sm font-bold text-gov-900 tabular-nums mt-0.5 block">
-                      {slotDuration} {t('minutes')}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <span className="text-[11px] font-medium text-slate-500 block">
-                      {language === 'mr' ? 'सध्या रांगेत' : 'Currently Waiting'}
-                    </span>
-                    <span className="text-sm font-bold text-gov-900 tabular-nums mt-0.5 block">
-                      {officeSettings.activeQueueCount ?? 0} {language === 'mr' ? 'नागरिक' : 'visitors'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-100 pt-4 space-y-2.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    {language === 'mr' ? 'नागरिकांसाठी सूचना' : 'Instructions'}
-                  </h3>
-                  <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span>
-                        {language === 'mr'
-                          ? 'अर्ज सादर करण्यापूर्वी नोटिफिकेशन व अलर्ट ध्वनी परवानगी अनिवार्य आहे.'
-                          : 'Notification and alert sound permission is compulsory before submitting.'}
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span>
-                        {language === 'mr'
-                          ? 'आपला रांग क्रमांक आल्यावर अलर्ट ध्वनी वाजेल आणि मोबाईलवर नोटिफिकेशन येईल.'
-                          : 'When your turn arrives, a looping sound alert and OS notification will alert you automatically.'}
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span>
-                        {language === 'mr'
-                          ? 'संबंधित निवेदन व आवश्यक कागदपत्रे भेटीच्या वेळी सोबत ठेवावीत.'
-                          : 'Please carry relevant applications and supporting documents during your visit.'}
-                      </span>
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-0.5">
-                  <p className="font-semibold text-slate-700">
-                    {language === 'mr' ? 'कार्यालय पत्ता' : 'Office Address'}
-                  </p>
-                  <p>
-                    {language === 'mr'
-                      ? 'जिल्हा परिषद प्रशासकीय भवन, स्टेशन रोड, नांदेड - ४३१६०१'
-                      : 'Zilla Parishad Administrative Building, Station Road, Nanded - 431601'}
-                  </p>
-                </div>
-              </div>
-            </aside>
-
-            {/* Right Column: Registration Form */}
-            <section className="lg:col-span-7">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+            {/* Registration Form (First on mobile for quick citizen access) */}
+            <section className="lg:col-span-7 order-1 lg:order-2">
               <form
                 onSubmit={handleSubmit}
                 noValidate
-                className="bg-white rounded-xl border border-slate-200 shadow-gov p-5 sm:p-6 space-y-4"
+                className="bg-white rounded-xl border border-slate-200 shadow-gov p-4 sm:p-6 space-y-4"
               >
                 <div className="border-b border-slate-100 pb-3.5">
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                    {language === 'mr' ? 'अर्जदाराचा तपशील' : 'Applicant Information'}
-                  </h3>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    {t('applicantInfoTitle')}
+                  </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {language === 'mr'
-                      ? 'कृपया सर्व आवश्यक (*) माहिती अचूक भरा.'
-                      : 'All fields marked with * are mandatory.'}
+                    {t('applicantInfoSubtitle')}
                   </p>
                 </div>
 
@@ -639,7 +597,7 @@ export const AppointmentForm = () => {
                       {t('fullNameLabel')}
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         required
@@ -650,14 +608,15 @@ export const AppointmentForm = () => {
                           if (errors.applicantName) setErrors({ ...errors, applicantName: null });
                         }}
                         placeholder={t('fullNamePlaceholder')}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors ${errors.applicantName
-                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                          }`}
+                        className={`w-full min-h-[44px] pl-9 pr-3 py-2.5 text-base sm:text-sm bg-white border rounded-lg outline-none transition-colors ${
+                          errors.applicantName
+                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                            : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                        }`}
                       />
                     </div>
                     {errors.applicantName && (
-                      <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                      <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{errors.applicantName}</span>
                       </p>
@@ -670,9 +629,10 @@ export const AppointmentForm = () => {
                       {t('mobileLabel')}
                     </label>
                     <div className="relative">
-                      <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="tel"
+                        dir="ltr"
                         required
                         inputMode="numeric"
                         maxLength={10}
@@ -683,14 +643,15 @@ export const AppointmentForm = () => {
                           if (errors.mobileNumber) setErrors({ ...errors, mobileNumber: null });
                         }}
                         placeholder={t('mobilePlaceholder')}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-white border rounded-lg outline-none transition-colors ${errors.mobileNumber
-                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                          }`}
+                        className={`w-full min-h-[44px] pl-9 pr-3 py-2.5 text-base sm:text-sm font-mono bg-white border rounded-lg outline-none transition-colors ${
+                          errors.mobileNumber
+                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                            : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                        }`}
                       />
                     </div>
                     {errors.mobileNumber && (
-                      <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                      <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{errors.mobileNumber}</span>
                       </p>
@@ -712,10 +673,11 @@ export const AppointmentForm = () => {
                         setFormData({ ...formData, reason: e.target.value });
                         if (errors.reason) setErrors({ ...errors, reason: null });
                       }}
-                      className={`w-full pl-9 pr-4 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors cursor-pointer ${errors.reason
-                        ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                        : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                        }`}
+                      className={`w-full min-h-[44px] pl-9 pr-4 py-2.5 text-base sm:text-sm bg-white border rounded-lg outline-none transition-colors cursor-pointer ${
+                        errors.reason
+                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                      }`}
                     >
                       <option value="">{t('reasonPlaceholder')}</option>
                       {APPOINTMENT_REASONS.map((r) => (
@@ -726,7 +688,7 @@ export const AppointmentForm = () => {
                     </select>
                   </div>
                   {errors.reason && (
-                    <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                    <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>{errors.reason}</span>
                     </p>
@@ -740,12 +702,8 @@ export const AppointmentForm = () => {
                         setFormData({ ...formData, customReason: e.target.value });
                         if (errors.reason) setErrors({ ...errors, reason: null });
                       }}
-                      placeholder={
-                        language === 'mr'
-                          ? 'कृपया भेटीचा विषय थोडक्यात लिहा'
-                          : 'Specify your subject briefly'
-                      }
-                      className="mt-2 w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
+                      placeholder={t('customReasonPlaceholder')}
+                      className="mt-2 w-full min-h-[44px] px-3 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
                     />
                   )}
                 </div>
@@ -765,13 +723,14 @@ export const AppointmentForm = () => {
                       if (errors.details) setErrors({ ...errors, details: null });
                     }}
                     placeholder={t('detailsPlaceholder')}
-                    className={`w-full p-3 text-sm bg-white border rounded-lg outline-none transition-colors ${errors.details
-                      ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                      : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                      }`}
+                    className={`w-full p-3 text-base sm:text-sm bg-white border rounded-lg outline-none transition-colors ${
+                      errors.details
+                        ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                        : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                    }`}
                   />
                   {errors.details && (
-                    <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                    <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>{errors.details}</span>
                     </p>
@@ -785,7 +744,7 @@ export const AppointmentForm = () => {
                       {t('locationLabel')}
                     </label>
                     <div className="relative">
-                      <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         required
@@ -796,14 +755,15 @@ export const AppointmentForm = () => {
                           if (errors.location) setErrors({ ...errors, location: null });
                         }}
                         placeholder={t('locationPlaceholder')}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm bg-white border rounded-lg outline-none transition-colors ${errors.location
-                          ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
-                          : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
-                          }`}
+                        className={`w-full min-h-[44px] pl-9 pr-3 py-2.5 text-base sm:text-sm bg-white border rounded-lg outline-none transition-colors ${
+                          errors.location
+                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20'
+                            : 'border-slate-300 focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700'
+                        }`}
                       />
                     </div>
                     {errors.location && (
-                      <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                      <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{errors.location}</span>
                       </p>
@@ -819,11 +779,11 @@ export const AppointmentForm = () => {
                       <select
                         value={formData.taluka}
                         onChange={(e) => setFormData({ ...formData, taluka: e.target.value })}
-                        className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none cursor-pointer"
+                        className="w-full min-h-[44px] pl-9 pr-4 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none cursor-pointer"
                       >
                         {NANDED_TALUKAS.map((item) => (
                           <option key={item.value} value={item.value}>
-                            {item.en}
+                            {getTalukaLabel(item, language)}
                           </option>
                         ))}
                       </select>
@@ -833,47 +793,34 @@ export const AppointmentForm = () => {
 
                 {/* Permission Status Bar */}
                 <div
-                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${allPermissionsGranted
-                    ? 'bg-emerald-50/60 border-emerald-200'
-                    : 'bg-amber-50/70 border-amber-300'
-                    }`}
+                  className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    permissionsGranted
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-amber-50/80 border-amber-300'
+                  }`}
                 >
                   <div className="flex items-start gap-2.5">
                     <BellRing
-                      className={`w-4 h-4 flex-shrink-0 mt-0.5 ${allPermissionsGranted ? 'text-emerald-700' : 'text-amber-800'
-                        }`}
+                      className={`w-4 h-4 flex-shrink-0 mt-0.5 ${
+                        permissionsGranted ? 'text-emerald-700' : 'text-amber-800'
+                      }`}
                     />
-                    <div className="text-xs">
+                    <div className="text-xs sm:text-sm">
                       <p className="font-semibold text-slate-900">
-                        {allPermissionsGranted
-                          ? language === 'mr'
-                            ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी सक्रिय आहे'
-                            : 'Notifications & Alert Sound Enabled'
-                          : language === 'mr'
-                            ? 'नोटिफिकेशन व अलर्ट ध्वनी परवानगी आवश्यक आहे'
-                            : 'Notification & Alert Sound Permission Required'}
-                      </p>
-                      <p className="text-[11px] text-slate-600">
-                        {pushSub
-                          ? language === 'mr'
-                            ? 'बॅकग्राउंड पुश अलर्ट तयार'
-                            : 'Background push ready'
-                          : language === 'mr'
-                            ? 'अर्ज सादर करण्यापूर्वी परवानगी द्या'
-                            : 'Grant permission before submitting'}
+                        {permissionsGranted ? t('permReadyBanner') : t('permNeedBanner')}
                       </p>
                     </div>
                   </div>
 
-                  {!allPermissionsGranted && (
+                  {!permissionsGranted && (
                     <button
                       type="button"
                       disabled={isRequestingPerm}
                       onClick={handleEnableCompulsoryAlerts}
-                      className="px-3.5 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0"
+                      className="min-h-[40px] px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
-                      <span>{language === 'mr' ? 'परवानगी द्या' : 'Allow Alerts'}</span>
+                      <span>{t('permTapAllowBtn')}</span>
                     </button>
                   )}
                 </div>
@@ -889,8 +836,8 @@ export const AppointmentForm = () => {
                 <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3">
                   <button
                     type="submit"
-                    disabled={isSubmitting || !isNetworkOnline || !allPermissionsGranted}
-                    className="w-full sm:flex-1 py-3 px-5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSubmitting || !isNetworkOnline || !permissionsGranted}
+                    className="w-full sm:flex-1 min-h-[48px] py-3 px-5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>{isSubmitting ? t('submitting') : t('btnSubmitAppointment')}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -900,7 +847,7 @@ export const AppointmentForm = () => {
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleClear}
-                    className="w-full sm:w-auto py-3 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-600 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full sm:w-auto min-h-[44px] py-2.5 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-600 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{t('btnClearForm')}</span>
@@ -908,14 +855,80 @@ export const AppointmentForm = () => {
                 </div>
               </form>
             </section>
+
+            {/* Office Overview & Instructions (Below form on mobile, left column on desktop) */}
+            <aside className="lg:col-span-5 order-2 lg:order-1 space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-gov p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                    {t('acceptingAppointments')}
+                  </span>
+                  <span className="text-xs font-medium text-slate-600 tabular-nums">
+                    {officeSettings.activeQueueCount ?? 0} {t('inQueueUnit')}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
+                    {t('publicFormTitle')}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-1.5">
+                    {t('publicFormSubtitle')}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[11px] font-medium text-slate-500 block">
+                      {t('slotDurationShort')}
+                    </span>
+                    <span className="text-sm font-bold text-gov-900 tabular-nums mt-0.5 block">
+                      {slotDuration} {t('minutes')}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[11px] font-medium text-slate-500 block">
+                      {t('currentlyWaiting')}
+                    </span>
+                    <span className="text-sm font-bold text-gov-900 tabular-nums mt-0.5 block">
+                      {officeSettings.activeQueueCount ?? 0} {t('visitorsUnit')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 pt-4 space-y-2.5">
+                  <h3 className="text-xs font-semibold text-slate-600">
+                    {t('instructionsTitle')}
+                  </h3>
+                  <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                      <span>{t('instruction1')}</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                      <span>{t('instruction2')}</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                      <span>{t('instruction3')}</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-0.5">
+                  <p className="font-semibold text-slate-700">{t('officeAddressLabel')}</p>
+                  <p>{t('officeAddressValue')}</p>
+                </div>
+              </div>
+            </aside>
           </div>
         )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3.5 px-4 text-center text-xs text-slate-500">
-        {language === 'mr'
-          ? 'जिल्हा परिषद नांदेड • अधिकृत ई-भेट व डिजिटल रांग प्रणाली'
-          : 'Zilla Parishad Nanded • Official Digital Appointment & Queue System'}
+        {t('publicFooter')}
       </footer>
     </div>
   );

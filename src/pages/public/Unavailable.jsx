@@ -12,10 +12,9 @@ export const Unavailable = () => {
   const resolvedOffice = officeCode || 'zp-ceo-nanded';
   const navigate = useNavigate();
   const { isOnline, officeSettings, refreshOfficeStatus, showToast } = useQueue();
-  const { t, language } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [checking, setChecking] = useState(false);
 
-  // Auto-redirect as soon as background poll detects office is back ONLINE
   useEffect(() => {
     if (isOnline) {
       navigate(`/appointment/${resolvedOffice}`, { replace: true });
@@ -27,18 +26,10 @@ export const Unavailable = () => {
     try {
       const onlineNow = await refreshOfficeStatus();
       if (onlineNow) {
-        showToast(
-          language === 'mr' ? 'कार्यालय सुरू झाले आहे!' : 'Office is now online.',
-          'success'
-        );
+        showToast(t('officeBackOnline'), 'success');
         navigate(`/appointment/${resolvedOffice}`, { replace: true });
       } else {
-        showToast(
-          language === 'mr'
-            ? 'सध्या नोंदणी बंद आहे. कृपया काही वेळाने पुन्हा प्रयत्न करा.'
-            : 'Registrations are still paused. Please check back shortly.',
-          'warning'
-        );
+        showToast(t('officeStillPaused'), 'warning');
       }
     } finally {
       setChecking(false);
@@ -46,19 +37,24 @@ export const Unavailable = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="min-h-screen bg-slate-50 flex flex-col justify-between overflow-x-hidden"
+    >
       <div>
         <ToastNotification />
 
         <header className="bg-gov-900 text-white border-b-2 border-amber-500">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <ZpLogo size={38} className="rounded-full bg-white/10 p-0.5" />
-              <div className="leading-tight">
-                <span className="text-sm font-bold text-white font-devanagari block">
+          <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <ZpLogo size={36} className="rounded-full bg-white/10 p-0.5 flex-shrink-0" />
+              <div className="leading-tight min-w-0">
+                <span className="text-sm font-bold text-white block truncate">
                   {t('govTitle')}
                 </span>
-                <span className="text-xs text-amber-300 font-medium">{t('ceoOffice')}</span>
+                <span className="text-xs text-amber-300 font-medium block truncate">
+                  {t('ceoOffice')}
+                </span>
               </div>
             </div>
             <LanguageSwitcher variant="dark" />
@@ -66,8 +62,8 @@ export const Unavailable = () => {
         </header>
       </div>
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        <div className="max-w-md w-full bg-white rounded-xl border border-slate-200 shadow-gov p-6 sm:p-8 text-center space-y-5">
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-6">
+        <div className="max-w-md w-full bg-white rounded-xl border border-slate-200 shadow-gov p-5 sm:p-8 text-center space-y-5">
           <div className="w-14 h-14 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
             <AlertOctagon className="w-7 h-7" />
           </div>
@@ -75,15 +71,15 @@ export const Unavailable = () => {
           <div className="space-y-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
               <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-              {language === 'mr' ? 'कार्यालय स्थिती: बंद (OFFLINE)' : 'Office Status: OFFLINE'}
+              {t('notAcceptingAppointments')}
             </span>
 
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 font-devanagari pt-1">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 pt-1">
               {t('unavailableTitle')}
             </h1>
 
-            <p className="text-sm font-medium text-slate-700 font-devanagari">
-              {language === 'mr' ? t('unavailableMarathiMsg') : t('unavailableEnglishMsg')}
+            <p className="text-sm font-medium text-slate-700">
+              {t('unavailableMarathiMsg')}
             </p>
 
             <p className="text-xs text-slate-500 leading-relaxed pt-2 border-t border-slate-100">
@@ -95,18 +91,18 @@ export const Unavailable = () => {
             <div>
               <span className="text-slate-400 flex items-center gap-1">
                 <Clock className="w-3 h-3" />
-                {language === 'mr' ? 'वेळ' : 'Hours'}
+                {t('hoursLabel')}
               </span>
-              <span className="font-semibold text-slate-800 tabular-nums">
+              <span dir="ltr" className="font-semibold text-slate-800 tabular-nums inline-block mt-0.5">
                 {officeSettings.openingTime} – {officeSettings.closingTime}
               </span>
             </div>
             <div>
               <span className="text-slate-400 flex items-center gap-1">
                 <PhoneCall className="w-3 h-3" />
-                {language === 'mr' ? 'हेल्पलाईन' : 'Helpline'}
+                {t('helplineLabel')}
               </span>
-              <span className="font-semibold text-slate-800 tabular-nums">
+              <span dir="ltr" className="font-semibold text-slate-800 tabular-nums inline-block mt-0.5">
                 {officeSettings.helpline || '02462-234567'}
               </span>
             </div>
@@ -116,7 +112,7 @@ export const Unavailable = () => {
             type="button"
             disabled={checking}
             onClick={handleTryAgain}
-            className="w-full py-3 px-5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-[48px] py-3 px-5 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCw className={`w-4 h-4 ${checking ? 'animate-spin' : ''}`} />
             <span>{t('btnTryAgain')}</span>
@@ -125,9 +121,7 @@ export const Unavailable = () => {
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3.5 px-4 text-center text-xs text-slate-500">
-        {language === 'mr'
-          ? 'जिल्हा परिषद नांदेड • प्रशासकीय भवन, स्टेशन रोड, नांदेड'
-          : 'Zilla Parishad Nanded • Administrative Building, Station Road, Nanded'}
+        {t('publicFooter')}
       </footer>
     </div>
   );

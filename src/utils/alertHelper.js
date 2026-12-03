@@ -300,7 +300,19 @@ export const requestCompulsoryPermissions = async (appointmentService) => {
 
   let permission = Notification.permission;
   if (permission === 'default') {
-    permission = await Notification.requestPermission();
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      permission = Notification.permission;
+    }
+  } else if (permission === 'denied') {
+    // Some embedded WebViews / resettable browsers allow re-requesting; safe try
+    try {
+      const retryPerm = await Notification.requestPermission();
+      if (retryPerm) permission = retryPerm;
+    } catch {
+      // Remain 'denied' so UI keeps displaying instructions
+    }
   }
 
   if (permission !== 'granted') {
@@ -320,6 +332,43 @@ export const requestCompulsoryPermissions = async (appointmentService) => {
     permission,
     audioUnlocked: soundOk,
     subscription
+  };
+};
+
+/**
+ * Watches browser notification permission changes (e.g., when a user toggles Allow in Site Settings)
+ * and invokes onChange(state) immediately without requiring a full page reload.
+ */
+export const watchNotificationPermission = (onChange) => {
+  if (typeof window === 'undefined' || !navigator?.permissions?.query) {
+    return () => {};
+  }
+
+  let statusObj = null;
+  let active = true;
+
+  const handleChange = () => {
+    if (active && typeof onChange === 'function') {
+      onChange(getNotificationPermissionState());
+    }
+  };
+
+  navigator.permissions
+    .query({ name: 'notifications' })
+    .then((permStatus) => {
+      if (!active) return;
+      statusObj = permStatus;
+      permStatus.addEventListener('change', handleChange);
+    })
+    .catch(() => {
+      // Safari / browsers that do not implement notifications query cleanly
+    });
+
+  return () => {
+    active = false;
+    if (statusObj) {
+      statusObj.removeEventListener('change', handleChange);
+    }
   };
 };
 

@@ -16,7 +16,7 @@ export const ConfirmationModal = ({
   onConfirm,
   onCancel,
 }) => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [inputValue, setInputValue] = useState('');
 
   if (!isOpen) return null;
@@ -50,11 +50,14 @@ export const ConfirmationModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[2px]">
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[2px]"
+    >
       <div
         role="dialog"
         aria-modal="true"
-        className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl border border-slate-200"
+        className="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 shadow-xl border border-slate-200"
       >
         <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-100">
           <div className="flex items-center gap-3">
@@ -109,7 +112,7 @@ export const ConfirmationModal = ({
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={inputPlaceholder}
                 rows={3}
-                className="w-full text-xs sm:text-sm p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none text-slate-800 bg-white"
+                className="w-full text-base sm:text-sm p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none text-slate-800 bg-white"
                 autoFocus
               />
             </div>
@@ -120,14 +123,14 @@ export const ConfirmationModal = ({
           <button
             type="button"
             onClick={handleCancel}
-            className="px-4 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+            className="min-h-[42px] px-4 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             {cancelText || t('cancelBtn')}
           </button>
           <button
             type="button"
             onClick={handleConfirm}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer ${
+            className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer ${
               confirmBtnStyles[type]
             }`}
           >

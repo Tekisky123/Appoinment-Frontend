@@ -5,7 +5,23 @@ import { ZpLogo } from '../common/ZpLogo';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getReasonLabel } from '../../data/nandedOptions';
 import { formatTime12h } from '../../utils/timeUtils';
+
+const getStatusLabelKey = (status) => {
+  switch (status) {
+    case 'COMPLETED':
+      return 'statusCompleted';
+    case 'REJECTED':
+      return 'statusRejected';
+    case 'RESCHEDULED':
+      return 'statusRescheduled';
+    case 'EXPIRED':
+      return 'statusExpired';
+    default:
+      return 'statusActive';
+  }
+};
 
 export const AdminHeader = () => {
   const { isOnline, logout, activeQueue, history, refreshAdminData, lastSyncedAt } = useQueue();
@@ -45,29 +61,27 @@ export const AdminHeader = () => {
   const recentFeed = [
     ...activeQueue.slice(0, 3).map((item) => ({
       id: item.id,
-      title: `${item.applicantName}`,
-      subtitle: `Token #${item.queuePosition} • ${item.reason}`,
-      time: item.submittedAt,
+      title: item.applicantName,
+      subtitle: `#${item.queuePosition} • ${getReasonLabel(item.reason, language)}`,
       type: 'ACTIVE'
     })),
     ...history.slice(0, 3).map((item) => ({
       id: item.id,
-      title: `${item.applicantName}`,
-      subtitle: `${item.status} • ${item.id}`,
-      time: item.completedAt || item.rejectedAt || item.expiredAt,
+      title: item.applicantName,
+      subtitle: `${t(getStatusLabelKey(item.status))} • ${item.id}`,
       type: item.status
     }))
   ].slice(0, 5);
 
   return (
     <header className="no-print sticky top-0 z-20 bg-white border-b border-slate-200">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
         {/* Left: Mobile Brand or Desktop Page Title */}
-        <div className="flex items-center gap-3 min-w-0">
-          <NavLink to="/admin/dashboard" className="flex lg:hidden items-center gap-2.5 min-w-0">
-            <ZpLogo size={34} className="flex-shrink-0" />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <NavLink to="/admin/dashboard" className="flex lg:hidden items-center gap-2 min-w-0">
+            <ZpLogo size={32} className="flex-shrink-0" />
             <div className="min-w-0 leading-tight">
-              <span className="text-xs sm:text-sm font-bold text-gov-900 font-devanagari block truncate">
+              <span className="text-xs sm:text-sm font-bold text-gov-900 block truncate">
                 {t('govTitle')}
               </span>
               <span className="text-[11px] text-slate-500 block truncate">{getPageTitle()}</span>
@@ -83,25 +97,27 @@ export const AdminHeader = () => {
                   : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-600' : 'bg-rose-600'}`} />
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-600' : 'bg-rose-600'}`}
+              />
               {isOnline ? t('officeOnline') : t('officeOffline')}
             </span>
           </div>
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           {lastSyncedAt && (
-            <span className="hidden md:inline-block text-[11px] text-slate-400 tabular-nums mr-1">
-              {language === 'mr' ? 'अद्ययावत:' : 'Synced:'} {formatTime12h(lastSyncedAt, language)}
+            <span dir="ltr" className="hidden md:inline-block text-[11px] text-slate-400 tabular-nums mr-1">
+              {formatTime12h(lastSyncedAt, language)}
             </span>
           )}
 
           <button
             type="button"
             onClick={handleManualRefresh}
-            title="Sync queue data"
-            className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
+            aria-label={t('permRecheckBtn')}
+            className="min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer flex items-center justify-center"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-gov-700' : ''}`} />
           </button>
@@ -111,8 +127,8 @@ export const AdminHeader = () => {
             <button
               type="button"
               onClick={() => setShowNotifications((prev) => !prev)}
-              aria-label="Recent Queue Activity"
-              className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors relative cursor-pointer"
+              aria-label={t('recentActivity')}
+              className="min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors relative cursor-pointer flex items-center justify-center"
             >
               <Bell className="w-4 h-4" />
               {activeQueue.length > 0 && (
@@ -121,7 +137,7 @@ export const AdminHeader = () => {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-slate-200 shadow-lg z-40 overflow-hidden">
+              <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-xl border border-slate-200 shadow-lg z-40 overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-800">{t('recentActivity')}</span>
                   <span className="text-[11px] text-slate-500 tabular-nums">
@@ -164,7 +180,7 @@ export const AdminHeader = () => {
             type="button"
             title={t('logoutBtn')}
             aria-label={t('logoutBtn')}
-            className="lg:hidden p-2 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
+            className="lg:hidden min-h-[38px] min-w-[38px] p-2 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-700 transition-colors cursor-pointer flex items-center justify-center"
           >
             <Power className="w-4 h-4" />
           </button>

@@ -1,10 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Users, Search, Plus, X } from 'lucide-react';
 import { AppointmentCard } from '../../components/admin/AppointmentCard';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { useQueue } from '../../context/QueueContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { NANDED_TALUKAS, APPOINTMENT_REASONS } from '../../data/nandedOptions';
+import {
+  NANDED_TALUKAS,
+  APPOINTMENT_REASONS,
+  getTalukaLabel,
+  getRejectPresets
+} from '../../data/nandedOptions';
 
 export const Appointments = () => {
   const {
@@ -26,6 +31,7 @@ export const Appointments = () => {
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [remarkTarget, setRemarkTarget] = useState(null);
   const [showWalkInModal, setShowWalkInModal] = useState(false);
+  const walkInLockRef = useRef(false);
 
   const [walkInForm, setWalkInForm] = useState({
     applicantName: '',
@@ -52,13 +58,10 @@ export const Appointments = () => {
 
   const handleWalkInSubmit = async (e) => {
     e.preventDefault();
+    if (walkInLockRef.current || isActionLoading) return;
+
     if (!walkInForm.applicantName.trim() || !/^[6-9]\d{9}$/.test(walkInForm.mobileNumber.trim())) {
-      showToast(
-        language === 'mr'
-          ? 'कृपया वैध नाव व १० अंकी मोबाईल क्रमांक भरा.'
-          : 'Please enter a valid name and 10-digit mobile number.',
-        'error'
-      );
+      showToast(t('errMobileInvalid'), 'error');
       return;
     }
 
@@ -66,8 +69,9 @@ export const Appointments = () => {
     const reasonText =
       walkInForm.reason === 'other' && walkInForm.customReason.trim()
         ? walkInForm.customReason.trim()
-        : selectedReason?.[language] || selectedReason?.mr || 'General Meeting';
+        : selectedReason?.[language] || selectedReason?.mr || 'Other';
 
+    walkInLockRef.current = true;
     try {
       await createWalkInAppointment({
         applicantName: walkInForm.applicantName.trim(),
@@ -75,7 +79,10 @@ export const Appointments = () => {
         reason: reasonText,
         category: walkInForm.reason,
         details: walkInForm.details.trim() || reasonText,
-        location: `${walkInForm.location.trim() || 'Nanded'} (${walkInForm.taluka})`,
+        location: `${walkInForm.location.trim() || 'Nanded'} (${getTalukaLabel(
+          walkInForm.taluka,
+          language
+        )})`,
         taluka: walkInForm.taluka
       });
       setShowWalkInModal(false);
@@ -89,50 +96,40 @@ export const Appointments = () => {
         taluka: 'Nanded'
       });
     } catch {
-      // Toast already handled by QueueContext
+      // Handled in context
+    } finally {
+      walkInLockRef.current = false;
     }
   };
 
-  const rejectPresets =
-    language === 'mr'
-      ? [
-          'विषय ग्रामपंचायत / पंचायत समिती अखत्यारीतील आहे',
-          'अपूर्ण कागदपत्रे',
-          'प्रकरण न्यायप्रविष्ट आहे',
-          'अर्जदार अनुपस्थित'
-        ]
-      : [
-          'Not under ZP jurisdiction',
-          'Incomplete documentation',
-          'Matter sub-judice',
-          'Applicant absent'
-        ];
+  const rejectPresets = getRejectPresets(language);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Header Bar */}
       <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-gov space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 font-devanagari">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
                 {t('activeQueueCount')}
               </h2>
-              <span className="bg-gov-900 text-white text-xs font-semibold font-mono px-2.5 py-0.5 rounded-md tabular-nums">
+              <span
+                dir="ltr"
+                className="bg-gov-900 text-white text-xs font-semibold font-mono px-2.5 py-0.5 rounded-md tabular-nums"
+              >
                 {activeQueue.length}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              {language === 'mr'
-                ? `FIFO क्रमवारी • प्रत्येक भेट ${slotDuration} मिनिटे`
-                : `First-In, First-Out Order • ${slotDuration} min per slot`}
+              {t('queueOrderNote', { mins: slotDuration })}
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => setShowWalkInModal(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer self-start sm:self-auto"
+            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{t('walkInBtn')}</span>
@@ -142,13 +139,13 @@ export const Appointments = () => {
         {/* Search Queue */}
         {activeQueue.length > 0 && (
           <div className="relative max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('searchPlaceholder')}
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2 text-base sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-gov-600/20 focus:border-gov-700 outline-none"
             />
           </div>
         )}
@@ -158,7 +155,8 @@ export const Appointments = () => {
       {filteredQueue.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredQueue.map((appointment) => {
-            const isFirstInQueue = (appointment.queuePosition || appointment.currentQueuePosition) === 1;
+            const isFirstInQueue =
+              (appointment.queuePosition || appointment.currentQueuePosition) === 1;
             return (
               <AppointmentCard
                 key={appointment.id}
@@ -174,17 +172,15 @@ export const Appointments = () => {
           })}
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-500 shadow-gov space-y-2">
+        <div className="bg-white rounded-xl border border-slate-200 p-8 sm:p-10 text-center text-slate-500 shadow-gov space-y-2">
           <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
             <Users className="w-6 h-6" />
           </div>
           <h3 className="text-sm sm:text-base font-semibold text-slate-800">
-            {searchQuery ? t('noHistoryRecords') : t('noActiveAppointments')}
+            {searchQuery ? t('noQueueSearchMatch') : t('noActiveAppointments')}
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            {language === 'mr'
-              ? 'नागरिकांनी QR कोडद्वारे नोंदणी केल्यास किंवा थेट नोंदणी केल्यास येथे दिसेल.'
-              : 'New citizen registrations via the QR portal or walk-in desk will appear here automatically.'}
+            {t('queueEmptyHint')}
           </p>
         </div>
       )}
@@ -203,7 +199,7 @@ export const Appointments = () => {
         type="success"
         showInput={true}
         inputLabel={t('completeRemarksPrompt')}
-        inputPlaceholder={language === 'mr' ? 'ऐच्छिक प्रशासकीय शेरा...' : 'Optional administrative remarks...'}
+        inputPlaceholder={t('completeRemarksPlaceholder')}
         onConfirm={async (remarks) => {
           if (completeTarget && !isActionLoading) {
             await completeAppointment(completeTarget.id, remarks);
@@ -228,7 +224,7 @@ export const Appointments = () => {
         showInput={true}
         presets={rejectPresets}
         inputLabel={t('rejectReasonPrompt')}
-        inputPlaceholder={language === 'mr' ? 'नाकारण्याचे कारण लिहा...' : 'Enter rejection reason...'}
+        inputPlaceholder={t('rejectReasonPlaceholder')}
         onConfirm={async (reason) => {
           if (rejectTarget && !isActionLoading) {
             await rejectAppointment(rejectTarget.id, reason);
@@ -252,11 +248,7 @@ export const Appointments = () => {
         type="warning"
         showInput={true}
         inputLabel={t('reschedulePrompt')}
-        inputPlaceholder={
-          language === 'mr'
-            ? 'आज आपली भेट होऊ शकली नाही. कृपया उद्या भेटण्यासाठी यावे.'
-            : 'Kindly visit tomorrow at 2:00 PM.'
-        }
+        inputPlaceholder={t('reschedulePlaceholder')}
         onConfirm={async (msg) => {
           if (rescheduleTarget && !isActionLoading) {
             await rescheduleAppointment(rescheduleTarget.id, msg);
@@ -266,21 +258,17 @@ export const Appointments = () => {
         onCancel={() => setRescheduleTarget(null)}
       />
 
-      {/* Add Internal Remark Modal */}
+      {/* Add Remark Modal */}
       <ConfirmationModal
         isOpen={!!remarkTarget}
-        title={language === 'mr' ? 'प्रशासकीय शेरा जोडा' : 'Add Internal Remark'}
-        message={
-          remarkTarget
-            ? `${remarkTarget.applicantName} (${remarkTarget.id})`
-            : ''
-        }
-        confirmText={language === 'mr' ? 'शेरा जतन करा' : 'Save Remark'}
+        title={t('addRemarkTitle')}
+        message={remarkTarget ? `${remarkTarget.applicantName} (${remarkTarget.id})` : ''}
+        confirmText={t('saveRemarkBtn')}
         cancelText={t('cancelBtn')}
         type="warning"
         showInput={true}
-        inputLabel={language === 'mr' ? 'टीप / निर्देश:' : 'Note / Directive:'}
-        inputPlaceholder={language === 'mr' ? 'कार्यालयीन शेरा लिहा...' : 'Enter internal note...'}
+        inputLabel={t('addRemarkLabel')}
+        inputPlaceholder={t('addRemarkPlaceholder')}
         onConfirm={async (text) => {
           if (remarkTarget && text && text.trim()) {
             await addRemarks(remarkTarget.id, text);
@@ -292,20 +280,21 @@ export const Appointments = () => {
 
       {/* Walk-In Registration Modal */}
       {showWalkInModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[2px]">
-          <div className="bg-white rounded-xl max-w-md w-full border border-slate-200 shadow-xl overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[2px]">
+          <div className="bg-white rounded-xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-slate-200 shadow-xl">
+            <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-sm font-bold text-slate-900">{t('walkInBtn')}</h3>
               <button
                 type="button"
                 onClick={() => setShowWalkInModal(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Close"
+                className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleWalkInSubmit} className="p-5 space-y-3.5 text-xs sm:text-sm">
+            <form onSubmit={handleWalkInSubmit} className="p-4 sm:p-5 space-y-3.5 text-sm">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {t('fullNameLabel')}
@@ -316,25 +305,30 @@ export const Appointments = () => {
                   value={walkInForm.applicantName}
                   onChange={(e) => setWalkInForm({ ...walkInForm, applicantName: e.target.value })}
                   placeholder={t('fullNamePlaceholder')}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-gov-700"
+                  className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg outline-none focus:border-gov-700"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     {t('mobileLabel')}
                   </label>
                   <input
                     type="tel"
+                    dir="ltr"
                     required
+                    inputMode="numeric"
                     maxLength={10}
                     value={walkInForm.mobileNumber}
                     onChange={(e) =>
-                      setWalkInForm({ ...walkInForm, mobileNumber: e.target.value.replace(/\D/g, '') })
+                      setWalkInForm({
+                        ...walkInForm,
+                        mobileNumber: e.target.value.replace(/\D/g, '')
+                      })
                     }
                     placeholder="98XXXXXXXX"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono outline-none focus:border-gov-700"
+                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg font-mono outline-none focus:border-gov-700"
                   />
                 </div>
                 <div>
@@ -344,11 +338,11 @@ export const Appointments = () => {
                   <select
                     value={walkInForm.taluka}
                     onChange={(e) => setWalkInForm({ ...walkInForm, taluka: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-gov-700"
+                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg outline-none focus:border-gov-700"
                   >
                     {NANDED_TALUKAS.map((item) => (
                       <option key={item.value} value={item.value}>
-                        {item.en}
+                        {getTalukaLabel(item, language)}
                       </option>
                     ))}
                   </select>
@@ -365,7 +359,7 @@ export const Appointments = () => {
                   value={walkInForm.location}
                   onChange={(e) => setWalkInForm({ ...walkInForm, location: e.target.value })}
                   placeholder={t('locationPlaceholder')}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-gov-700"
+                  className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg outline-none focus:border-gov-700"
                 />
               </div>
 
@@ -376,7 +370,7 @@ export const Appointments = () => {
                 <select
                   value={walkInForm.reason}
                   onChange={(e) => setWalkInForm({ ...walkInForm, reason: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-gov-700"
+                  className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg outline-none focus:border-gov-700"
                 >
                   {APPOINTMENT_REASONS.map((r) => (
                     <option key={r.value} value={r.value}>
@@ -389,8 +383,8 @@ export const Appointments = () => {
                     type="text"
                     value={walkInForm.customReason}
                     onChange={(e) => setWalkInForm({ ...walkInForm, customReason: e.target.value })}
-                    placeholder={language === 'mr' ? 'भेटीचा विषय' : 'Specify subject'}
-                    className="mt-2 w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-gov-700"
+                    placeholder={t('customReasonPlaceholder')}
+                    className="mt-2 w-full min-h-[44px] px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg outline-none focus:border-gov-700"
                   />
                 )}
               </div>
@@ -404,7 +398,7 @@ export const Appointments = () => {
                   value={walkInForm.details}
                   onChange={(e) => setWalkInForm({ ...walkInForm, details: e.target.value })}
                   placeholder={t('detailsPlaceholder')}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-gov-700"
+                  className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg outline-none focus:border-gov-700"
                 />
               </div>
 
@@ -412,14 +406,14 @@ export const Appointments = () => {
                 <button
                   type="button"
                   onClick={() => setShowWalkInModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-[42px] px-4 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   {t('cancelBtn')}
                 </button>
                 <button
                   type="submit"
                   disabled={isActionLoading}
-                  className="px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                  className="min-h-[42px] px-4 py-2 rounded-lg bg-gov-900 hover:bg-gov-800 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold cursor-pointer"
                 >
                   {t('btnSubmitAppointment')}
                 </button>

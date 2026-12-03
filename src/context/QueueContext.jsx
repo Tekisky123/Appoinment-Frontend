@@ -8,12 +8,14 @@ import {
   settingsService,
   socket
 } from '../api';
+import { useLanguage } from './LanguageContext';
 
 const QueueContext = createContext();
 
 const OFFICE_CODE = import.meta.env.VITE_DEFAULT_OFFICE_CODE || 'zp-ceo-nanded';
 
 export const QueueProvider = ({ children }) => {
+  const { t } = useLanguage();
   const [isOnline, setIsOnline] = useState(true);
   const [officeStatusLoaded, setOfficeStatusLoaded] = useState(false);
   const [slotDuration, setSlotDuration] = useState(15);
@@ -30,9 +32,7 @@ export const QueueProvider = ({ children }) => {
     autoRolloverEnabled: true,
     autoCloseAtClosingTime: false,
     autoOpenAtOpeningTime: false,
-    lastRolloverDate: '',
-    lastCronRunAt: null,
-    lastCronStatus: ''
+    lastRolloverDate: ''
   });
 
   const [activeQueue, setActiveQueue] = useState([]);
@@ -74,11 +74,11 @@ export const QueueProvider = ({ children }) => {
   useEffect(() => {
     const handleOnline = () => {
       setIsNetworkOnline(true);
-      showToast('Internet connection restored', 'success');
+      showToast(t('networkOnline'), 'success');
     };
     const handleOffline = () => {
       setIsNetworkOnline(false);
-      showToast('You are currently offline. Check network connection.', 'error');
+      showToast(t('networkOffline'), 'error');
     };
 
     window.addEventListener('online', handleOnline);
@@ -88,18 +88,18 @@ export const QueueProvider = ({ children }) => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [showToast]);
+  }, [showToast, t]);
 
   useEffect(() => {
     const handleAuthExpired = () => {
       setAdminUser(null);
       setAdminToken('');
-      showToast('Session expired. Please log in again.', 'warning');
+      showToast(t('authorizedOnly'), 'warning');
     };
 
     window.addEventListener('zp:auth:expired', handleAuthExpired);
     return () => window.removeEventListener('zp:auth:expired', handleAuthExpired);
-  }, [showToast]);
+  }, [showToast, t]);
 
   const refreshOfficeStatus = useCallback(async () => {
     try {
@@ -220,10 +220,10 @@ export const QueueProvider = ({ children }) => {
     return () => clearInterval(timer);
   }, [adminToken, refreshAdminData, refreshOfficeStatus]);
 
-  // Real-Time Socket.IO listeners (active when connected to a Node.js server / localhost)
+  // Real-Time Socket.IO listeners
   useEffect(() => {
     if (adminToken) {
-      socket.emit('join:admin');
+      socket.emit('join:admin', { token: adminToken });
     }
 
     const handleStatusUpdated = (data) => {

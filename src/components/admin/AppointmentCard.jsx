@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
-import { Phone, MapPin, Clock, ChevronDown, ChevronUp, Check, X, MessageSquarePlus, CalendarClock } from 'lucide-react';
+import {
+  Phone,
+  MapPin,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  X,
+  MessageSquarePlus,
+  CalendarClock
+} from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { getReasonLabel } from '../../data/nandedOptions';
 
 export const AppointmentCard = ({
   appointment,
@@ -33,13 +44,19 @@ export const AppointmentCard = ({
         >
           <div className="flex items-center gap-2 min-w-0">
             <span
+              dir="ltr"
               className={`text-xs font-bold font-mono px-2 py-0.5 rounded tabular-nums ${
                 isFirst ? 'bg-amber-400 text-gov-950' : 'bg-gov-900 text-white'
               }`}
             >
               #{pos}
             </span>
-            <span className={`text-xs font-mono font-medium truncate ${isFirst ? 'text-slate-200' : 'text-slate-600'}`}>
+            <span
+              dir="ltr"
+              className={`text-xs font-mono font-medium truncate ${
+                isFirst ? 'text-slate-200' : 'text-slate-600'
+              }`}
+            >
               {idStr}
             </span>
             {appointment.isWalkIn && (
@@ -48,18 +65,20 @@ export const AppointmentCard = ({
                   isFirst ? 'bg-white/15 text-white' : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                Walk-in
+                {t('walkInBtn')}
               </span>
             )}
           </div>
 
-          <div className={`flex items-center gap-1 text-xs font-semibold tabular-nums flex-shrink-0 ${isFirst ? 'text-amber-300' : 'text-slate-700'}`}>
+          <div
+            className={`flex items-center gap-1 text-xs font-semibold tabular-nums flex-shrink-0 ${
+              isFirst ? 'text-amber-300' : 'text-slate-700'
+            }`}
+          >
             <Clock className="w-3.5 h-3.5" />
             <span>
               {isFirst
-                ? language === 'mr'
-                  ? 'कार्यालयात सुरू'
-                  : 'In Session'
+                ? t('inSessionLabel')
                 : `${Math.max(1, (Number(pos) - 1) * slotDuration)} ${t('minutes')}`}
             </span>
           </div>
@@ -67,9 +86,9 @@ export const AppointmentCard = ({
 
         {/* Body */}
         <div className="p-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h4 className="text-sm sm:text-base font-bold text-slate-900 leading-snug font-devanagari">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <h4 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
                 {appointment.applicantName}
               </h4>
               <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
@@ -80,8 +99,8 @@ export const AppointmentCard = ({
 
             <a
               href={`tel:${appointment.mobileNumber}`}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-mono font-medium transition-colors flex-shrink-0"
-              title="Call Applicant"
+              dir="ltr"
+              className="flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-mono font-medium transition-colors flex-shrink-0"
             >
               <Phone className="w-3 h-3 text-gov-700" />
               <span>{appointment.mobileNumber}</span>
@@ -90,16 +109,18 @@ export const AppointmentCard = ({
 
           <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70 text-xs">
             <span className="font-semibold text-slate-500 block mb-0.5">{t('reasonPurpose')}</span>
-            <p className="text-slate-800 font-medium leading-relaxed">{appointment.reason}</p>
+            <p className="text-slate-800 font-medium leading-relaxed">
+              {getReasonLabel(appointment.reason, language)}
+            </p>
           </div>
 
-          {/* Expandable Issue Details & Remarks */}
+          {/* Expandable Details & Remarks */}
           {detailsText && (
             <div>
               <button
                 type="button"
                 onClick={() => setExpanded(!expanded)}
-                className="text-xs font-semibold text-gov-700 hover:text-gov-900 flex items-center gap-1 cursor-pointer"
+                className="min-h-[32px] text-xs font-semibold text-gov-700 hover:text-gov-900 flex items-center gap-1 cursor-pointer"
               >
                 <span>{t('detailedIssue')}</span>
                 {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -113,7 +134,7 @@ export const AppointmentCard = ({
                   {Array.isArray(appointment.internalRemarks) && appointment.internalRemarks.length > 0 && (
                     <div className="p-2.5 bg-amber-50/70 rounded-lg border border-amber-200 text-xs space-y-1">
                       <span className="font-semibold text-amber-900 block">
-                        {language === 'mr' ? 'प्रशासकीय नोंदी' : 'Internal Remarks'}
+                        {t('internalRemarksTitle')}
                       </span>
                       {appointment.internalRemarks.map((rem, idx) => (
                         <p key={idx} className="text-amber-950">
@@ -134,7 +155,7 @@ export const AppointmentCard = ({
         <button
           type="button"
           onClick={() => onComplete(appointment)}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+          className="flex-1 min-h-[42px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
         >
           <Check className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>{t('actionComplete')}</span>
@@ -143,7 +164,7 @@ export const AppointmentCard = ({
         <button
           type="button"
           onClick={() => onReject(appointment)}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+          className="flex-1 min-h-[42px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>{t('actionReject')}</span>
@@ -154,7 +175,8 @@ export const AppointmentCard = ({
             type="button"
             onClick={() => onReschedule(appointment)}
             title={t('actionReschedule')}
-            className="p-2 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-amber-700 transition-colors cursor-pointer"
+            aria-label={t('actionReschedule')}
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center p-2 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-amber-700 transition-colors cursor-pointer"
           >
             <CalendarClock className="w-4 h-4" />
           </button>
@@ -164,8 +186,9 @@ export const AppointmentCard = ({
           <button
             type="button"
             onClick={() => onAddRemark(appointment)}
-            title={language === 'mr' ? 'शेरा जोडा' : 'Add Remark'}
-            className="p-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 transition-colors cursor-pointer"
+            title={t('addRemarkTitle')}
+            aria-label={t('addRemarkTitle')}
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center p-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 transition-colors cursor-pointer"
           >
             <MessageSquarePlus className="w-4 h-4" />
           </button>

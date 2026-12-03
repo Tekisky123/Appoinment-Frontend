@@ -1,24 +1,30 @@
 import axiosInstance from './axiosInstance';
 
-/**
- * Admin Authentication Service
- */
-export const authService = {
-  /**
-   * Log in admin user
-   * @param {string|object} credentials - { email, password } or username string
-   * @param {string} [password]
-   */
-  async login(credentials, password) {
-    const payload = typeof credentials === 'string'
-      ? { email: credentials, username: credentials, password }
-      : {
-          email: credentials.email || credentials.username,
-          username: credentials.username || credentials.email,
-          password: credentials.password
-        };
+const isTokenExpired = (token) => {
+  if (!token || typeof token !== 'string') return true;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(window.atob(base64));
+    if (!payload || !payload.exp) return false;
+    return Date.now() >= payload.exp * 1000;
+  } catch {
+    return true;
+  }
+};
 
-    // Try POST /admin/login
+export const authService = {
+  async login(credentials, password) {
+    const payload =
+      typeof credentials === 'string'
+        ? { email: credentials, username: credentials, password }
+        : {
+            email: credentials.email || credentials.username,
+            username: credentials.username || credentials.email,
+            password: credentials.password
+          };
+
     try {
       const res = await axiosInstance.post('/admin/login', payload);
       if (res.token) {
@@ -27,7 +33,6 @@ export const authService = {
       }
       return res;
     } catch {
-      // Fallback to /auth/login if /admin/login is intercepted
       const res = await axiosInstance.post('/auth/login', payload);
       if (res.token) {
         localStorage.setItem('zp_admin_token', res.token);
@@ -37,41 +42,38 @@ export const authService = {
     }
   },
 
-  /**
-   * Get current authenticated admin profile
-   */
   async getCurrentUser() {
     return axiosInstance.get('/auth/me');
   },
 
-  /**
-   * Log out admin user and wipe stored tokens
-   */
   logout() {
     localStorage.removeItem('zp_admin_token');
     localStorage.removeItem('zp_admin_user');
   },
 
-  /**
-   * Check if an admin token exists
-   */
   isAuthenticated() {
-    return Boolean(localStorage.getItem('zp_admin_token'));
+    return Boolean(this.getToken());
   },
 
-  /**
-   * Get stored admin token
-   */
   getToken() {
-    return localStorage.getItem('zp_admin_token') || '';
+    const token = localStorage.getItem('zp_admin_token') || '';
+    if (!token || isTokenExpired(token)) {
+      this.logout();
+      return '';
+    }
+    return token;
   },
 
-  /**
-   * Get stored admin user profile
-   */
   getStoredUser() {
-    const saved = localStorage.getItem('zp_admin_user');
-    return saved ? JSON.parse(saved) : null;
+    const token = this.getToken();
+    if (!token) return null;
+    try {
+      const saved = localStorage.getItem('zp_admin_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      this.logout();
+      return null;
+    }
   }
 };
 
